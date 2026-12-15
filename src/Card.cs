@@ -1,0 +1,348 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using System.IO;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using D=System.Drawing;
+using F=System.Windows.Forms;
+
+sealed class Card:Window {
+    public class Prefs {public bool Row=false,CenterRight=false; public int Right=17,Bottom=32,Normal=100,Maximized=135;}
+    readonly string config=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"layout.json");
+    Prefs prefs=new Prefs();
+    readonly Badge badge=new Badge();
+    readonly F.NotifyIcon tray=new F.NotifyIcon();
+    readonly DispatcherTimer timer=new DispatcherTimer();
+    readonly ToolTip tip=new ToolTip();
+    IntPtr self,host;
+    string exe;
+    int pid=-1, revision, generation, failures, readyFrames;
+    bool ready,checking;
+    string problem="";
+    DateTime nextCheck,restartUntil;
+    static System.Threading.EventWaitHandle activated;
+    bool busy,scanning,paused,drag;
+    DateTime scan,last;
+    PollPlan plan=new PollPlan();
+    TurnMonitor turns;
+    Quota.Session session;
+    void Release(){
+        if(session==null)return;
+        session.Dispose();session=null;
+    }
+    void EndTracking(){
+        Release();
+        if(turns!=null){turns.Dispose();turns=null;}
+        plan=new PollPlan();
+    }
+    Native.Box bounds;
+    double scale;
+    bool maximized;
+    int Percent {get{return Math.Max(80,Math.Min(200,maximized?prefs.Maximized:prefs.Normal));}}
+    double Zoom {get{return Percent/100.0;}}
+    D.Point down;
+    D.Rectangle pos;
+    int offsetX,offsetY;
+    [STAThread] static void Main(){
+        bool created;
+        using(activated=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\CodexCardOpen_7813"))
+        using(var mutex=new System.Threading.Mutex(true,"Local\\CodexUsageCard_7813",out created)){
+            if(!created){
+                // A second activation may arrive while the old window is being replaced.
+                activated.Set();
+                try{if(!mutex.WaitOne(1000))return;}
+                catch(System.Threading.AbandonedMutexException){}
+            }
+            var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            var card=new Card();app.Run();GC.KeepAlive(card);
+        }
+    }
+    Card(){
+        try{prefs=new JavaScriptSerializer().Deserialize<Prefs>(File.ReadAllText(config))??new Prefs();}catch{}
+        WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=System.Windows.Media.Brushes.Transparent;
+        ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;ShowActivated=false;Focusable=false;Topmost=false;
+        Title="Codex Usage Card";Content=badge;badge.Horizontal=prefs.Row;
+        self=new WindowInteropHelper(this).EnsureHandle();
+        Native.SetWindowLong(self,-20,Native.GetWindowLong(self,-20)|0x08000080);
+        tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName);
+        tray.Text="Codex 剩余额度";tray.Visible=true;
+        tray.MouseUp+=(s,e)=>{if(e.Button==F.MouseButtons.Right)OpenMenu(true);};
+        badge.MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
+        badge.ToolTip=tip;tip.Placement=System.Windows.Controls.Primitives.PlacementMode.Left;
+        tip.HorizontalOffset=-8;tip.Padding=new Thickness(12,8,12,8);
+        ToolTipService.SetInitialShowDelay(badge,220);ToolTipService.SetShowDuration(badge,60000);
+        badge.MouseEnter+=(s,e)=>{badge.InvalidateVisual();Details();};
+        badge.MouseLeave+=(s,e)=>badge.InvalidateVisual();
+        badge.MouseLeftButtonDown+=(s,e)=>{
+            down=F.Cursor.Position;offsetX=down.X-bounds.L-pos.X;offsetY=down.Y-bounds.T-pos.Y;
+            drag=badge.CaptureMouse();tip.IsOpen=false;
+        };
+        badge.MouseMove+=(s,e)=>{
+            if(!drag)return;
+            var p=F.Cursor.Position;
+            pos.X=Math.Max(12,Math.Min(bounds.R-bounds.L-pos.Width-12,p.X-bounds.L-offsetX));
+            pos.Y=Math.Max(12,Math.Min(bounds.B-bounds.T-pos.Height-12,p.Y-bounds.T-offsetY));
+            Place();
+        };
+        badge.MouseLeftButtonUp+=(s,e)=>{
+            if(!drag)return;
+            drag=false;badge.ReleaseMouseCapture();
+            if(Math.Abs(F.Cursor.Position.X-down.X)+Math.Abs(F.Cursor.Position.Y-down.Y)<5){
+                if(failures>0 && !busy)plan.Force();
+                return;
+            }
+            int r=(int)((bounds.R-bounds.L-pos.Right)/scale),b=(int)((bounds.B-bounds.T-pos.Bottom)/scale);
+            prefs.CenterRight=false;prefs.Right=r<30?17:r;prefs.Bottom=b<38?32:b;Save();Reset();
+        };
+        badge.LostMouseCapture+=(s,e)=>{drag=false;};
+        timer.Interval=TimeSpan.FromMilliseconds(100);timer.Tick+=(s,e)=>Tick();timer.Start();
+    }
+    Flyout menu;
+    IntPtr menuHost;
+    void OpenMenu(bool fromTray){
+        if(menu!=null && menu.IsOpen){menu.IsOpen=false;return;}
+        tip.IsOpen=false;
+        menuHost=Native.GetForegroundWindow();
+        bool editMaximized=maximized,changed=false;
+        menu=new Flyout(badge.Surface.R<145,prefs.Row,paused,maximized,Percent,prefs.CenterRight,prefs.Right==17 && prefs.Bottom==32,value=>{
+            if(editMaximized)prefs.Maximized=value;else prefs.Normal=value;
+            changed=true;
+            scan=DateTime.MinValue;
+            if(ready && (badge.Data!=null || failures>0) && !suppressed && !scanning && host!=IntPtr.Zero && scale>0)CheckSpace();
+        },name=>{
+            switch(name){
+                case "竖排":case "横排":prefs.Row=name=="横排";badge.Horizontal=prefs.Row;Save();Reset();break;
+                case "右侧居中":case "恢复右下角":
+                    prefs.CenterRight=name=="右侧居中";
+                    prefs.Right=17;prefs.Bottom=32;Save();Reset();break;
+                case "立即刷新":plan.Force();break;
+                case "显示卡片":case "隐藏卡片":paused=!paused;if(paused)EndTracking();Reset();break;
+                case "退出卡片":Quit();break;
+            }
+        });
+        if(fromTray)menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        else{
+            menu.PlacementTarget=this;
+            menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Left;
+            menu.HorizontalOffset=-8;
+            menu.VerticalOffset=Math.Max(-pos.Y/scale,Height-317);
+        }
+        menu.Closed+=(s,e)=>{if(changed)Save();};
+        menu.IsOpen=true;
+    }
+    void Save(){
+        try{File.WriteAllText(config,new JavaScriptSerializer().Serialize(prefs));}
+        catch{tray.ShowBalloonTip(2000,"Codex","当前目录无法保存布局",F.ToolTipIcon.Warning);}
+    }
+    void Reset(){
+        stable=0;revision++;scan=DateTime.MinValue;tip.IsOpen=false;
+        if(IsVisible)Hide();
+    }
+    void Details(){
+        string text=failures>0?problem+" · 自动重试中\n":badge.Data==null?"正在读取额度…":"";
+        if(failures>0 && badge.Data!=null)text+=badge.Stale?"数据已过期\n":"上次成功读取的额度\n";
+        if(badge.Data!=null){
+            foreach(var q in badge.Data){
+                text+=Badge.Label(q.Minutes)+"   剩余 "+q.Remaining+"%\n";
+                if(q.Reset>0){
+                    var t=DateTimeOffset.FromUnixTimeSeconds(q.Reset).LocalDateTime;
+                    var span=t-DateTime.Now;
+                    text+=t.ToString("M月d日 HH:mm")+" 重置";
+                    if(span.TotalSeconds>0)text+=" · "+(span.Days>0?span.Days+"天":"")+span.Hours+"时"+span.Minutes+"分";
+                    text+="\n";
+                }
+                text+="\n";
+            }
+            text+="更新于 "+last.ToString("HH:mm:ss");
+            text+=plan.Active>0?"  ·  任务中 10 秒":plan.Active==0?"  ·  空闲 60 秒":"  ·  自动 30 秒";
+        }
+        tip.Content=text.Trim();
+    }
+    async void Refresh(){
+        busy=true;
+        int request=generation;
+        plan.Begin(DateTime.UtcNow);
+        if(session==null)session=new Quota.Session();
+        var current=session;
+        try{
+            var data=await current.ReadAsync(exe);
+            if(request!=generation || current!=session)return;
+            failures=0;problem="";tray.Text="Codex 剩余额度";
+            int n=badge.Data==null?0:badge.Count;badge.Update(data);last=DateTime.Now;
+            if(n!=badge.Count)Reset();
+
+            foreach(var q in data)if(q.Reset>0){
+                var when=DateTimeOffset.FromUnixTimeSeconds(q.Reset).UtcDateTime.AddSeconds(2);
+                if(when>DateTime.UtcNow)plan.ResetDue(when);
+            }
+        }catch(Exception error){
+            if(request!=generation || current!=session)return;
+            problem=Quota.Describe(error);
+            failures++;
+            if(failures==1 && badge.Data==null)Reset();
+            int seconds=problem.Contains("频繁")?90:problem.Contains("登录")||problem.Contains("拒绝")?60:
+                failures==1?6:failures==2?15:failures==3?30:60;
+            plan.Failed(DateTime.UtcNow.AddSeconds(seconds));
+            tray.Text="Codex · "+problem+"，"+seconds+" 秒后重试";
+            UpdateStaleness();
+        }
+        finally{busy=false;if(!plan.KeepSession || failures>0)Release();Details();}
+    }
+    void UpdateStaleness(){
+        if(failures==0 || badge.Stale || badge.Data==null)return;
+        if((DateTime.Now-last).TotalSeconds>=90 ||
+           Array.Exists(badge.Data,q=>q.Reset>0 && q.Reset<=DateTimeOffset.UtcNow.ToUnixTimeSeconds())){
+            badge.Stale=true;badge.InvalidateVisual();Details();
+        }
+    }
+    DateTime nextFind,deadline=DateTime.UtcNow.AddMinutes(3);
+    void Detach(DateTime now){
+        generation++;host=IntPtr.Zero;pid=-1;exe=null;
+        badge.Data=null;badge.Stale=false;failures=0;problem="";
+        EndTracking();nextCheck=DateTime.MinValue;
+        deadline=now.AddSeconds(10);
+        ready=false;readyFrames=0;Reset();
+        tray.Text="Codex · 等待客户端窗口";
+    }
+    async void CheckInterface(IntPtr h,int width,int height,double dpi){
+        checking=true;
+        int current=generation;
+        try{
+            bool loaded=await Task.Run(()=>Native.Ready(h,width,height,dpi));
+            if(current!=generation || host!=h)return;
+            readyFrames=loaded?readyFrames+1:0;
+            if(readyFrames>=2){
+                ready=true;
+                tray.Text="Codex · 正在读取额度";
+            }
+        }catch{readyFrames=0;}
+        finally{checking=false;nextCheck=DateTime.UtcNow.AddMilliseconds(350);}
+    }
+    bool suppressed;
+    int stable;
+    void Quit(){
+        timer.Stop();EndTracking();tray.Visible=false;tray.Dispose();
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>Application.Current.Shutdown()));
+    }
+    void Tick(){
+        var now=DateTime.UtcNow;
+        var fg=Native.GetForegroundWindow();
+        if(menu!=null && menu.IsOpen && (fg!=menuHost || (Native.GetAsyncKeyState(27)&32768)!=0))
+            menu.IsOpen=false;
+        bool relaunch=activated.WaitOne(0);
+        if(relaunch)restartUntil=now.AddSeconds(25);
+        int owner;
+        Native.GetWindowThreadProcessId(host,out owner);
+        if(host==IntPtr.Zero || owner!=pid || !ClientWindow.IsWindowVisible(host)){
+            if(host!=IntPtr.Zero){
+                Detach(now);
+            }
+            if(now<restartUntil)deadline=now.AddSeconds(10);
+            if(now<nextFind)return;
+            nextFind=now.AddMilliseconds(550);
+            bool starting;
+            host=ClientWindow.Find(out pid,out exe,out starting);
+            if(host==IntPtr.Zero){
+                if(starting)deadline=now.AddSeconds(10);
+                if(now>=deadline && !busy)Quit();
+                return;
+            }
+            tray.Text="Codex · 等待主界面加载";
+            Reset();
+        }
+        // Quota belongs to the account. Visibility only controls painting and layout checks.
+        UpdateStaleness();
+        if(!paused && ready){
+            if(turns==null){
+                string home=Environment.GetEnvironmentVariable("CODEX_HOME");
+                if(string.IsNullOrWhiteSpace(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+                turns=new TurnMonitor(Path.Combine(home,"sessions"));
+            }
+            int count=turns.Count;
+            if(count!=-2 && count!=plan.Active){plan.Observe(count,now);Details();}
+            if(!busy && !plan.KeepSession)Release();
+            if(count!=-2 && !busy && plan.Due(now,Native.IsIconic(host)))Refresh();
+        }
+        var h=host;
+        Native.Box b;
+        bool hide=paused || Native.IsIconic(h) || ClientWindow.Cloaked(h) || ClientWindow.Covered(h,fg);
+        if(hide!=suppressed){suppressed=hide;Reset();}
+        if(paused || Native.IsIconic(h) || !Native.GetWindowRect(h,out b))return;
+        double dpi=Native.GetDpiForWindow(h)/96.0;
+        if(maximized!=Native.IsZoomed(h)||h!=host||b.L!=bounds.L||b.T!=bounds.T||b.R!=bounds.R||b.B!=bounds.B||dpi!=scale){
+            if(menu!=null && menu.IsOpen && host!=IntPtr.Zero)menu.IsOpen=false;
+            host=h;bounds=b;scale=dpi;maximized=Native.IsZoomed(h);Reset();
+        }
+        if(dpi<=0||drag)return;
+        if(b.R-b.L<320*dpi || b.B-b.T<260*dpi){if(IsVisible)Reset();return;}
+        if(!ready){
+            if(!checking && now>=nextCheck)CheckInterface(h,b.R-b.L,b.B-b.T,dpi);
+            return;
+        }
+        if(hide || (badge.Data==null && failures==0))return;
+        if(IsVisible)ClientWindow.Stack(self,host);
+        if(!scanning && DateTime.UtcNow>=scan)CheckSpace();
+    }
+    void Place(){
+        badge.LayoutTransform=new System.Windows.Media.ScaleTransform(Zoom,Zoom);
+        Width=badge.W*Zoom;Height=badge.H*Zoom;
+        Native.SetWindowPos(self,IntPtr.Zero,bounds.L+pos.X,bounds.T+pos.Y,pos.Width,pos.Height,0x14);
+        if(!IsVisible)Show();
+        ClientWindow.Stack(self,host);
+    }
+    async void CheckSpace(){
+        scanning=true;
+        int requested=Percent,startRevision=revision;
+        try{
+            int w=bounds.R-bounds.L,height=bounds.B-bounds.T;
+            var h=host;
+            int cw=(int)Math.Ceiling(badge.W*Zoom*scale),ch=(int)Math.Ceiling(badge.H*Zoom*scale),pad=(int)(4*scale);
+            var choices=new List<D.Rectangle>();
+            Action<int,int> add=(right,y)=>{
+                int x=w-(int)(right*scale)-cw;
+                if(x>=pad && right>=8 && y>=85*scale && y+ch<=height-8*scale)
+                    choices.Add(new D.Rectangle(x-pad,y-pad,cw+2*pad,ch+2*pad));
+            };
+            if(prefs.CenterRight){
+                // Recompute from physical window bounds, never from a saved bottom offset.
+                int middle=(height-ch)/2;
+                add(17,middle);
+                // Stay near the middle even when occupied. Leave the lower corner for the pet.
+                int step=Math.Max(1,(int)(12*scale));
+                for(int delta=step;delta<=height/6;delta+=step){
+                    add(17,middle-delta);
+                    if(middle+delta+ch<=height*3/4)add(17,middle+delta);
+                }
+            }else{
+                add(prefs.Right,height-(int)(prefs.Bottom*scale)-ch);
+                for(int b=32;b<height/scale-80;b+=36)add(17,height-(int)(b*scale)-ch);
+            }
+            if(choices.Count==0){if(IsVisible)Reset();return;}
+            var found=await Task.Run(()=>Native.Inspect(h,w,height,choices.ToArray()));
+            if(startRevision!=revision || drag || suppressed || host!=h)return;
+            if(requested!=Percent)return;
+            if(found==null){if(IsVisible)Reset();return;}
+
+            var next=choices[found.Item1];next.Inflate(-pad,-pad);
+            bool move=!IsVisible || next!=pos;
+            stable=move?0:Math.Min(5,stable+1);
+            pos=next;
+            var c=found.Item2;
+            var surface=System.Windows.Media.Color.FromRgb(c.R,c.G,c.B);
+            if(surface!=badge.Surface){badge.Surface=surface;badge.InvalidateVisual();}
+            if(move)Place();
+            if(tip.IsOpen)Details();
+        }catch{if(IsVisible)Reset();}
+        finally{scanning=false;scan=requested!=Percent || startRevision!=revision ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(!IsVisible?950:stable<3?400:ClientWindow.RecentInput()?700:1800);}
+    }
+}
+
+
+
+
