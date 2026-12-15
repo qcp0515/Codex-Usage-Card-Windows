@@ -19,7 +19,8 @@ sealed class Card:Window {
     readonly Badge badge=new Badge();
     readonly F.NotifyIcon tray=new F.NotifyIcon();
     readonly DispatcherTimer timer=new DispatcherTimer();
-    readonly ToolTip tip=new ToolTip();
+    DetailPopup tip;
+    readonly DispatcherTimer hover=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
     IntPtr self,host;
     string exe;
     int pid=-1, revision, generation, failures, readyFrames;
@@ -74,14 +75,18 @@ sealed class Card:Window {
         tray.Text="Codex 剩余额度";tray.Visible=true;
         tray.MouseUp+=(s,e)=>{if(e.Button==F.MouseButtons.Right)OpenMenu(true);};
         badge.MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
-        badge.ToolTip=tip;tip.Placement=System.Windows.Controls.Primitives.PlacementMode.Left;
-        tip.HorizontalOffset=-8;tip.Padding=new Thickness(12,8,12,8);
-        ToolTipService.SetInitialShowDelay(badge,220);ToolTipService.SetShowDuration(badge,60000);
-        badge.MouseEnter+=(s,e)=>{badge.InvalidateVisual();Details();};
-        badge.MouseLeave+=(s,e)=>badge.InvalidateVisual();
+        hover.Tick+=(s,e)=>{
+            hover.Stop();
+            if(!badge.IsMouseOver || !IsVisible || drag || (menu!=null && menu.IsOpen))return;
+            tip=new DetailPopup(badge.Surface.R<145){PlacementTarget=this};
+            Details();
+            tip.IsOpen=true;
+        };
+        badge.MouseEnter+=(s,e)=>{badge.InvalidateVisual();hover.Start();};
+        badge.MouseLeave+=(s,e)=>{badge.InvalidateVisual();CloseDetails();};
         badge.MouseLeftButtonDown+=(s,e)=>{
             down=F.Cursor.Position;offsetX=down.X-bounds.L-pos.X;offsetY=down.Y-bounds.T-pos.Y;
-            drag=badge.CaptureMouse();tip.IsOpen=false;
+            drag=badge.CaptureMouse();CloseDetails();
         };
         badge.MouseMove+=(s,e)=>{
             if(!drag)return;
@@ -107,7 +112,7 @@ sealed class Card:Window {
     IntPtr menuHost;
     void OpenMenu(bool fromTray){
         if(menu!=null && menu.IsOpen){menu.IsOpen=false;return;}
-        tip.IsOpen=false;
+        CloseDetails();
         menuHost=Native.GetForegroundWindow();
         bool editMaximized=maximized,changed=false;
         menu=new Flyout(badge.Surface.R<145,prefs.Row,paused,maximized,Percent,prefs.CenterRight,prefs.Right==17 && prefs.Bottom==32,value=>{
@@ -125,13 +130,14 @@ sealed class Card:Window {
                 case "显示卡片":case "隐藏卡片":paused=!paused;if(paused)EndTracking();Reset();break;
                 case "退出卡片":Quit();break;
             }
-        });
+        },badge.Count==2);
         if(fromTray)menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         else{
             menu.PlacementTarget=this;
             menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Left;
             menu.HorizontalOffset=-8;
-            menu.VerticalOffset=Math.Max(-pos.Y/scale,Height-317);
+            menu.Child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+            menu.VerticalOffset=Math.Max(-pos.Y/scale,Height-menu.Child.DesiredSize.Height+14);
         }
         menu.Closed+=(s,e)=>{if(changed)Save();};
         menu.IsOpen=true;
@@ -141,28 +147,15 @@ sealed class Card:Window {
         catch{tray.ShowBalloonTip(2000,"Codex","当前目录无法保存布局",F.ToolTipIcon.Warning);}
     }
     void Reset(){
-        stable=0;revision++;scan=DateTime.MinValue;tip.IsOpen=false;
+        stable=0;revision++;scan=DateTime.MinValue;CloseDetails();
         if(IsVisible)Hide();
     }
+    void CloseDetails(){
+        hover.Stop();
+        if(tip!=null){tip.IsOpen=false;tip=null;}
+    }
     void Details(){
-        string text=failures>0?problem+" · 自动重试中\n":badge.Data==null?"正在读取额度…":"";
-        if(failures>0 && badge.Data!=null)text+=badge.Stale?"数据已过期\n":"上次成功读取的额度\n";
-        if(badge.Data!=null){
-            foreach(var q in badge.Data){
-                text+=Badge.Label(q.Minutes)+"   剩余 "+q.Remaining+"%\n";
-                if(q.Reset>0){
-                    var t=DateTimeOffset.FromUnixTimeSeconds(q.Reset).LocalDateTime;
-                    var span=t-DateTime.Now;
-                    text+=t.ToString("M月d日 HH:mm")+" 重置";
-                    if(span.TotalSeconds>0)text+=" · "+(span.Days>0?span.Days+"天":"")+span.Hours+"时"+span.Minutes+"分";
-                    text+="\n";
-                }
-                text+="\n";
-            }
-            text+="更新于 "+last.ToString("HH:mm:ss");
-            text+=plan.Active>0?"  ·  任务中 10 秒":plan.Active==0?"  ·  空闲 60 秒":"  ·  自动 30 秒";
-        }
-        tip.Content=text.Trim();
+        if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now);
     }
     async void Refresh(){
         busy=true;
@@ -174,8 +167,11 @@ sealed class Card:Window {
             var data=await current.ReadAsync(exe);
             if(request!=generation || current!=session)return;
             failures=0;problem="";tray.Text="Codex 剩余额度";
-            int n=badge.Data==null?0:badge.Count;badge.Update(data);last=DateTime.Now;
-            if(n!=badge.Count)Reset();
+            int n=badge.Count;badge.Update(data);last=DateTime.Now;
+            if(n!=badge.Count){
+                if(menu!=null && menu.IsOpen)menu.IsOpen=false;
+                Reset();
+            }
 
             foreach(var q in data)if(q.Reset>0){
                 var when=DateTimeOffset.FromUnixTimeSeconds(q.Reset).UtcDateTime.AddSeconds(2);
@@ -227,7 +223,7 @@ sealed class Card:Window {
     bool suppressed;
     int stable;
     void Quit(){
-        timer.Stop();EndTracking();tray.Visible=false;tray.Dispose();
+        CloseDetails();timer.Stop();EndTracking();tray.Visible=false;tray.Dispose();
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>Application.Current.Shutdown()));
     }
     void Tick(){
@@ -235,6 +231,7 @@ sealed class Card:Window {
         var fg=Native.GetForegroundWindow();
         if(menu!=null && menu.IsOpen && (fg!=menuHost || (Native.GetAsyncKeyState(27)&32768)!=0))
             menu.IsOpen=false;
+        if(tip!=null && (Native.GetAsyncKeyState(27)&32768)!=0)CloseDetails();
         bool relaunch=activated.WaitOne(0);
         if(relaunch)restartUntil=now.AddSeconds(25);
         int owner;
@@ -336,8 +333,9 @@ sealed class Card:Window {
             var c=found.Item2;
             var surface=System.Windows.Media.Color.FromRgb(c.R,c.G,c.B);
             if(surface!=badge.Surface){badge.Surface=surface;badge.InvalidateVisual();}
-            if(move)Place();
-            if(tip.IsOpen)Details();
+            if(move){CloseDetails();Place();}
+            if(tip!=null && tip.Night!=(surface.R<145)){CloseDetails();if(badge.IsMouseOver)hover.Start();}
+            Details();
         }catch{if(IsVisible)Reset();}
         finally{scanning=false;scan=requested!=Percent || startRevision!=revision ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(!IsVisible?950:stable<3?400:ClientWindow.RecentInput()?700:1800);}
     }

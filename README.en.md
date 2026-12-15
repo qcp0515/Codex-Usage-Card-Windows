@@ -1,14 +1,26 @@
 # Codex Usage Card for Windows
 
-[简体中文](README.md) · [Automatic startup](#automatic-startup) · [Troubleshooting](#troubleshooting) · [MIT license](LICENSE)
+[简体中文](README.md) · [Automatic startup](#automatic-startup) · [Troubleshooting](#troubleshooting) · [MIT license](LICENSE) · [Download for Windows](https://github.com/qcp0515/Codex-Usage-Card-Windows/releases)
 
-See how much Codex allowance you have left and when it resets. Two rings sit beside your conversation and show the remaining percentages for the five-hour and weekly windows. Hover over the card for reset times, countdowns and the last successful refresh.
+See your remaining Codex allowance and when it resets. The card shows one or two rings beside your conversation, depending on which limits your account reports, such as the five-hour and weekly limits.
 
 ![Light vertical and dark horizontal layouts with the actual Chinese settings menus](docs/images/preview.png)
 
-*Rendered with the app’s WPF controls and sample data. Both layouts adapt to light and dark backgrounds. Available quota windows depend on your account.*
+*All previews use the app’s WPF controls with sample data. Both themes support horizontal, vertical and single-ring layouts.*
 
 This unofficial C# and WPF utility uses a separate overlay. It does not patch the desktop client or open a debugging port. **The app UI is in Simplified Chinese.** The menu translations below cover the main controls.
+
+## Hover details
+
+Hover over the card to see the percentage left, local reset time and countdown for each limit. The top right shows activity and refresh frequency. The bottom shows the last successful update. If a query fails, the panel explains the problem and flags stale readings.
+
+![Two limits in light mode and a weekly limit in dark mode with reset times, countdowns and refresh status](docs/images/hover.png)
+
+## Single-ring mode
+
+When the account reports only a weekly limit, the card shows one weekly ring and a single column of hover details. The card and tray menus hide the orientation controls but keep size and position settings. When both limits return, the card restores your preferred layout.
+
+![Weekly usage rings in light and dark modes with the shorter settings menus](docs/images/single-ring.png)
 
 ## Requirements
 
@@ -20,7 +32,7 @@ Use a trusted client and run the card without elevation. The card checks process
 
 ## Quick start
 
-1. Under **Releases → Assets**, download `CodexUsageCard-win-x64.zip` and `SHA256SUMS.txt`. The GitHub-generated source archives require a build.
+1. Under [**Releases**](https://github.com/qcp0515/Codex-Usage-Card-Windows/releases) → **Assets**, download `CodexUsageCard-win-x64.zip` and `SHA256SUMS.txt`. The GitHub-generated source archives require a build.
 2. In the download folder, run the command below and compare its output with the checksum file. After verifying the source, extract the entire ZIP to a permanent folder you can write to.
 3. Open the desktop client, sign in and double-click `CodexUsageCard.exe`. Check the right side of the window and the notification area. **Manual use requires no scripts or scheduled tasks.**
 
@@ -28,7 +40,7 @@ Use a trusted client and run the card without elevation. The card checks process
 Get-FileHash -Algorithm SHA256 .\CodexUsageCard-win-x64.zip
 ```
 
-The initial release is unsigned. A matching hash checks file integrity, not publisher identity. If your system blocks the download, verify the source or review and build the code. Keep security protections enabled.
+This release is unsigned. A matching hash checks file integrity, not publisher identity. If your system blocks the download, verify the source or review and build the code. Keep security protections enabled.
 
 ## Controls
 
@@ -36,7 +48,7 @@ Right-click the card or its tray icon. Drag the card to position it manually. Cl
 
 | Label | Action |
 | --- | --- |
-| 竖排 / 横排 | Stack the rings vertically or place them side by side |
+| 竖排 / 横排 | With two rings, stack them vertically or place them side by side |
 | 最大化尺寸 / 窗口尺寸 | Adjust the size from 80% to 200%. Maximized and restored windows remember separate sizes and share the same position. |
 | 右侧居中 / 恢复右下角 | Center on the right edge or return to the lower-right corner |
 | 立即刷新 | Request an update |
@@ -108,4 +120,3 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\run.ps1
 ## Credits
 
 The ring design draws on [Lorie7813/codex-usage-card](https://github.com/Lorie7813/codex-usage-card). This project uses the [MIT license](LICENSE) and preserves the [upstream MIT notice](src/LICENSE.reference.txt). It is an independent community project with no affiliation with or endorsement by OpenAI.
-

@@ -8,31 +8,48 @@ using System.Windows.Media.Animation;
 using System.Windows.Automation;
 using System.Windows.Shapes;
 
-sealed class Flyout : Popup {
-    readonly bool dark;
-    readonly Brush ink, muted,hover,accent;
-    readonly Action<string> choose;
-    Brush Paint(string light,string night) {
+abstract class CardPopup : Popup {
+    protected readonly bool dark;
+    protected readonly Brush ink, muted,hover,accent;
+    protected Brush Paint(string light,string night) {
         return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+(dark?night:light)));
     }
-    static DropShadowEffect Shadow(double blur,double depth,double opacity){
+    protected static DropShadowEffect Shadow(double blur,double depth,double opacity){
         return new DropShadowEffect{Color=Colors.Black,BlurRadius=blur,ShadowDepth=depth,Direction=270,Opacity=opacity};
     }
     public Border Shell(UIElement contents){
         return new Border{Background=Paint("FFFFFF","262729"),BorderBrush=Paint("E5E7EA","424345"),BorderThickness=new Thickness(1),
             CornerRadius=new CornerRadius(15),Margin=new Thickness(14),Effect=Shadow(14,3,dark?.32:.13),Child=contents};
     }
-    public Flyout(bool night,bool row,bool hidden,bool maximized,int zoom,bool centered,bool atCorner,Action<int> resize,Action<string> select){
-        dark=night;choose=select;
+    protected CardPopup(bool night){
+        dark=night;
         ink=Paint("24272B","F3F4F6");muted=Paint("676E77","B3B8C0");hover=Paint("F2F4F6","36383C");accent=Paint("087B60","65DFB3");
         AllowsTransparency=true;StaysOpen=true;
+        Opened+=(s,e)=>{
+            if(!SystemParameters.ClientAreaAnimation)return;
+            var shell=Child;
+            var translate=new TranslateTransform();
+            shell.RenderTransform=translate;
+            var duration=TimeSpan.FromMilliseconds(145);
+            shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,duration));
+            translate.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(5,0,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+        };
+    }
+}
+
+sealed class Flyout : CardPopup {
+    readonly Action<string> choose;
+    public Flyout(bool night,bool row,bool hidden,bool maximized,int zoom,bool centered,bool atCorner,Action<int> resize,Action<string> select,bool dual=true):base(night){
+        choose=select;
         var body=new StackPanel{Width=186,Margin=new Thickness(8)};
-        var segments=new Grid{Margin=new Thickness(3)};
-        segments.ColumnDefinitions.Add(new ColumnDefinition());segments.ColumnDefinitions.Add(new ColumnDefinition());
-        var vertical=Entry("竖排","M5 2 H15 Q17 2 17 4 V7 Q17 8.5 15 8.5 H5 Q3 8.5 3 7 V4 Q3 2 5 2 Z M5 11.5 H15 Q17 11.5 17 13 V16 Q17 18 15 18 H5 Q3 18 3 16 V13 Q3 11.5 5 11.5 Z",true,!row);
-        var horizontal=Entry("横排","M2 5 Q2 3 4 3 H7 Q8.5 3 8.5 5 V15 Q8.5 17 7 17 H4 Q2 17 2 15 Z M11.5 5 Q11.5 3 13 3 H16 Q18 3 18 5 V15 Q18 17 16 17 H13 Q11.5 17 11.5 15 Z",true,row);
-        Grid.SetColumn(horizontal,1);segments.Children.Add(vertical);segments.Children.Add(horizontal);
-        body.Children.Add(new Border{Background=Paint("F1F3F5","191A1C"),CornerRadius=new CornerRadius(10),Child=segments,Margin=new Thickness(2,2,2,7)});
+        if(dual){
+            var segments=new Grid{Margin=new Thickness(3)};
+            segments.ColumnDefinitions.Add(new ColumnDefinition());segments.ColumnDefinitions.Add(new ColumnDefinition());
+            var vertical=Entry("竖排","M5 2 H15 Q17 2 17 4 V7 Q17 8.5 15 8.5 H5 Q3 8.5 3 7 V4 Q3 2 5 2 Z M5 11.5 H15 Q17 11.5 17 13 V16 Q17 18 15 18 H5 Q3 18 3 16 V13 Q3 11.5 5 11.5 Z",true,!row);
+            var horizontal=Entry("横排","M2 5 Q2 3 4 3 H7 Q8.5 3 8.5 5 V15 Q8.5 17 7 17 H4 Q2 17 2 15 Z M11.5 5 Q11.5 3 13 3 H16 Q18 3 18 5 V15 Q18 17 16 17 H13 Q11.5 17 11.5 15 Z",true,row);
+            Grid.SetColumn(horizontal,1);segments.Children.Add(vertical);segments.Children.Add(horizontal);
+            body.Children.Add(new Border{Background=Paint("F1F3F5","191A1C"),CornerRadius=new CornerRadius(10),Child=segments,Margin=new Thickness(2,2,2,7)});
+        }
         body.Children.Add(SizeControl(maximized,zoom,resize));
         body.Children.Add(new Border{Height=1,Background=Paint("EDEEF0","3A3C40"),Margin=new Thickness(9,0,9,5)});
         body.Children.Add(Entry("立即刷新","M17 8 A7.2 7.2 0 1 0 16.6 13 M17 3 V8 H12"));
@@ -41,17 +58,10 @@ sealed class Flyout : Popup {
         body.Children.Add(Entry(hidden?"显示卡片":"隐藏卡片","M1.5 10 Q10 -2 18.5 10 Q10 22 1.5 10 Z M12.6 10 A2.6 2.6 0 1 1 7.4 10 A2.6 2.6 0 1 1 12.6 10"+(hidden?"":" M3 3 L17 17")));
         body.Children.Add(new Border{Height=1,Background=Paint("EDEEF0","3A3C40"),Margin=new Thickness(9,5,9,5)});
         body.Children.Add(Entry("退出卡片","M10 2 V9 M5.6 4.5 A7.3 7.3 0 1 0 14.4 4.5"));
-        var shell=Shell(body);
-        var translate=new TranslateTransform();shell.RenderTransform=translate;Child=shell;
+        Child=Shell(body);
         OutsideClick listener=null;
         Closed+=(s,e)=>{if(listener!=null)listener.Dispose();};
-        Opened+=(s,e)=>{
-            listener=new OutsideClick(this);
-            if(!SystemParameters.ClientAreaAnimation)return;
-            var duration=TimeSpan.FromMilliseconds(145);
-            shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,duration));
-            translate.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(5,0,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
-        };
+        Opened+=(s,e)=>{listener=new OutsideClick(this);};
     }
     FrameworkElement SizeControl(bool maximized,int initial,Action<int> apply){
         var section=new StackPanel{Margin=new Thickness(10,5,10,4)};

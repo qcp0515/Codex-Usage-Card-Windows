@@ -8,14 +8,17 @@ sealed class Badge : FrameworkElement {
     public Quota.Window[] Data;
     public bool Horizontal, Stale;
     public Color Surface=Colors.White;
-    public int Count { get {return Data==null?2:Data.Length;} }
+    public int Count { get {return Data==null?0:Data.Length;} }
     public int W {get{return Data!=null && Horizontal && Count==2 ? 78 : 40;}}
     public int H {get{return Data==null?48:!Horizontal && Count==2 ? 142 : 72;}}
     bool firstReading;
     double[] from={0,0};
     static readonly DependencyProperty ProgressProperty=DependencyProperty.Register("Progress",typeof(double),typeof(Badge),new FrameworkPropertyMetadata(1.0,FrameworkPropertyMetadataOptions.AffectsRender));
     public void Update(Quota.Window[] next){
-        for(int i=0;i<2;i++)from[i]=Data!=null && i<Data.Length?Data[i].Remaining:0;
+        for(int i=0;i<next.Length;i++){
+            var previous=Data==null?null:Array.Find(Data,q=>q.Minutes==next[i].Minutes);
+            from[i]=previous==null?0:previous.Remaining;
+        }
         firstReading=Data==null;
         Data=next;Stale=false;
         if(SystemParameters.ClientAreaAnimation)
