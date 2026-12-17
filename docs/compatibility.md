@@ -13,7 +13,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Enable-A
 
 ## 已验证的范围
 
-本机环境为 Windows 11 x64（26200）、.NET Framework 4.8.1、OpenAI.Codex 26.1212.5555.0。本机实测了双环悬停和右键菜单。单环使用模拟数据验证，未使用真实 Pro 账号测试。公开源码在含中文和空格的目录中通过构建和模拟测试。未在干净系统实际注册和移除新版任务。旧版 Windows、ARM64、其他渠道和客户端更新后的行为待验证。
+本机环境为 Windows 11 x64（26200）、.NET Framework 4.8.1、OpenAI.Codex 26.1212.5555.0。本机实测了双额度加上下文的三环卡片、普通窗口和最大化之间切换后的悬停详情，以及同一窗口切换本地对话时的页面记录。仅返回周额度的情况使用模拟数据，未使用真实 Pro 账号测试。公开源码在含中文和空格的目录中通过构建和模拟测试。未在干净系统实际注册和移除新版任务。旧版 Windows、ARM64、其他渠道和客户端更新后的行为待验证。
 
 **第一条命令没有结果**时，请检查当前 Windows 账号是否安装了目标应用包。卡片仅检查当前会话中的 ChatGPT.exe、路径中的 OpenAI.Codex_ 目录前缀及相邻的 resources\codex.exe。它会运行这个 CLI，未校验进程的包身份或数字签名。请只使用可信安装来源，把卡片放在他人不可写的目录并以普通权限运行。
 
@@ -25,9 +25,15 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Enable-A
 
 **刷新速度和位置可能变化**。程序监听近期会话文件，并约每两分钟重新查找最近十五分钟写入的记录。它从每行开头最多 512 字节中识别任务事件。日志格式改变、延迟写入或长时间没有新记录会影响判断。窗口是否加载、右侧是否空白由像素推断，缩放、主题或布局变化可能导致误判。
 
+### 上下文显示“—”或与当前对话不符
+
+1. 确认打开了“显示上下文”，并且是本地 Codex 对话。卡片通过 Windows 的 `winsqlite3.dll` 只读查询 `CODEX_HOME`（默认是用户目录下的 `.codex`）中的 `.codex-global-state.sqlite` 和 `state_5.sqlite`。前者提供 `desktop-last-route-v1`，后者把本地对话 ID 映射到 `sessions` 下的 `.jsonl` 文件。
+2. 等待完整的 `token_count` 记录。上下文占用按 `last_token_usage.total_tokens / model_context_window` 计算。切换时最多扫描文件末尾 2 MiB，随后增量读取。新对话、刚压缩的对话、日志尾部没有完整统计或数据库被锁定时，读数可能暂时为空。压缩归档的 `.jsonl.zst` 不受支持。
+3. 多个客户端窗口可能共用同一条页面记录，不能保证分别跟随。若存在多条账号页面记录，卡片会暂停显示上下文读数。客户端升级可能改变这些内部表或日志格式。遇到不兼容时可在右键菜单关闭上下文，继续查看额度。
+
 ## English
 
-Local checks covered Windows 11 x64 build 26200, .NET Framework 4.8.1 and OpenAI.Codex 26.1212.5555.0 on one PC. Dual-ring hover and menu interactions were tested locally. Single-ring checks used simulated data without a live Pro account. The public sources built and passed mock tests in a path with spaces and Chinese characters. New task registration and removal on a clean PC, older Windows versions, ARM64, other distributions and future updates remain unverified.
+Local checks covered Windows 11 x64 build 26200, .NET Framework 4.8.1 and OpenAI.Codex 26.1212.5555.0 on one PC. Local checks covered two quota rings plus context, hover labels after restoring and maximizing the client, and page records while switching local conversations within one window. Weekly-only checks used simulated data without a live Pro account. The public sources built and passed mock tests in a path with spaces and Chinese characters. New task registration and removal on a clean PC, older Windows versions, ARM64, other distributions and future updates remain unverified.
 
 **No package result.** Check the installation for your Windows user. The running card looks for ChatGPT.exe in the current session, an OpenAI.Codex_ path prefix and a nearby resources\codex.exe. It runs that CLI without verifying the package identity or signature. Use trusted installations, a folder other users cannot modify and a standard user account.
 
@@ -38,3 +44,10 @@ The Windows event trigger responds to future matches. A past match cannot guaran
 **Missing readings.** Check the bundled CLI account, network and proxy. The card calls account/rateLimits/read through Codex App Server. If HTTPS_PROXY, ALL_PROXY and NO_PROXY are unset, it can pass a compatible loopback HTTP proxy from Windows to the child process without changing system settings.
 
 **Timing and placement.** The file watcher rescans about every two minutes for sessions updated within fifteen minutes. Activity detection matches event data in up to the first 512 bytes of each line. Delayed writes, long pauses and format changes can affect the result. Pixel checks for readiness and blank space can misread unusual scaling, themes or layouts.
+
+
+### Missing or unexpected context readings
+
+1. Enable **显示上下文** and open a local Codex conversation. The card uses Windows `winsqlite3.dll` to open two databases read-only under `CODEX_HOME` (by default, `.codex` in your profile). It checks `desktop-last-route-v1` in `.codex-global-state.sqlite`, then looks up the local thread ID in `state_5.sqlite` to find its `.jsonl` file under `sessions`.
+2. Wait for a complete `token_count` event. The card calculates usage as `last_token_usage.total_tokens / model_context_window`. When switching conversations, it scans up to the last 2 MiB of the log and then reads new entries incrementally. It may show a dash for a new or recently compacted conversation, a locked database or a log with no recent complete usage record. Compressed `.jsonl.zst` files are unsupported.
+3. Multiple windows can share the same page record, so independent tracking per window is unreliable. The card suppresses context readings if it finds more than one account route. Client updates may change the internal tables or log format. If this happens, turn off Show context and keep using the quota rings.

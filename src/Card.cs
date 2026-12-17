@@ -13,7 +13,7 @@ using D=System.Drawing;
 using F=System.Windows.Forms;
 
 sealed class Card:Window {
-    public class Prefs {public bool Row=false,CenterRight=false; public int Right=17,Bottom=32,Normal=100,Maximized=135;}
+    public class Prefs {public bool ShowContext=true,CenterRight=false; public int Right=17,Bottom=32,Normal=100,Maximized=135;}
     readonly string config=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"layout.json");
     Prefs prefs=new Prefs();
     readonly Badge badge=new Badge();
@@ -22,7 +22,7 @@ sealed class Card:Window {
     DetailPopup tip;
     readonly DispatcherTimer dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(200)};
     readonly DispatcherTimer hover=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
-    IntPtr self,host;
+    IntPtr self,host,lastForeground;
     string exe;
     int pid=-1, revision, generation, failures, readyFrames;
     bool ready,checking;
@@ -38,7 +38,43 @@ sealed class Card:Window {
         if(session==null)return;
         session.Dispose();session=null;
     }
+    readonly ContextReader contextReader=new ContextReader();
+    ContextRoute route;
+    bool readingContext;
+    int contextEpoch;
+    DateTime nextContext;
+    void ClearContext(){
+        contextEpoch++;
+        nextContext=DateTime.MinValue;
+        badge.Context=null;
+        badge.InvalidateVisual();
+    }
+    // One worker at a time. Recheck the route after reading a different or
+    // growing log so a background conversation cannot win a switch race.
+    async void ReadContext(){
+        readingContext=true;
+        int epoch=contextEpoch;
+        var previous=badge.Context;
+        try{
+            var value=await Task.Run(()=>{
+                try{
+                    string path=route.CurrentPath();
+                    if(path==null)return null;
+                    var reading=contextReader.Read(path);
+                    if(reading==previous || reading==null || route.CurrentPath()==path)return reading;
+                }catch(Exception){ /* Client database may be busy or updating. */ }
+                return null;
+            });
+            if(contextEpoch!=epoch)return;
+            var old=badge.Context;
+            if(old==value || (old!=null && value!=null && old.Used==value.Used && old.Window==value.Window))return;
+            badge.Context=value;
+            badge.InvalidateVisual();
+            Details();
+        }finally{readingContext=false;}
+    }
     void EndTracking(){
+        ClearContext();
         Release();
         if(turns!=null){turns.Dispose();turns=null;}
         plan=new PollPlan();
@@ -69,7 +105,7 @@ sealed class Card:Window {
         try{prefs=new JavaScriptSerializer().Deserialize<Prefs>(File.ReadAllText(config))??new Prefs();}catch{}
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=System.Windows.Media.Brushes.Transparent;
         ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;ShowActivated=false;Focusable=false;Topmost=false;
-        Title="Codex Usage Card";Content=badge;badge.Horizontal=prefs.Row;
+        Title="Codex Usage Card";Content=badge;
         self=new WindowInteropHelper(this).EnsureHandle();
         Native.SetWindowLong(self,-20,Native.GetWindowLong(self,-20)|0x08000080);
         tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName);
@@ -126,14 +162,14 @@ sealed class Card:Window {
         CloseDetails();
         menuHost=Native.GetForegroundWindow();
         bool editMaximized=maximized,changed=false;
-        menu=new Flyout(badge.Surface.R<145,prefs.Row,paused,maximized,Percent,prefs.CenterRight,prefs.Right==17 && prefs.Bottom==32,value=>{
+        menu=new Flyout(badge.Surface.R<145,prefs.ShowContext,paused,maximized,Percent,prefs.CenterRight,prefs.Right==17 && prefs.Bottom==32,value=>{
             if(editMaximized)prefs.Maximized=value;else prefs.Normal=value;
             changed=true;
             scan=DateTime.MinValue;
             if(ready && (badge.Data!=null || failures>0) && !suppressed && !scanning && host!=IntPtr.Zero && scale>0)CheckSpace();
         },name=>{
             switch(name){
-                case "竖排":case "横排":prefs.Row=name=="横排";badge.Horizontal=prefs.Row;Save();Reset();break;
+                case "显示上下文":prefs.ShowContext=!prefs.ShowContext;ClearContext();Save();Reset();break;
                 case "右侧居中":case "恢复右下角":
                     prefs.CenterRight=name=="右侧居中";
                     prefs.Right=17;prefs.Bottom=32;Save();Reset();break;
@@ -141,7 +177,7 @@ sealed class Card:Window {
                 case "显示卡片":case "隐藏卡片":paused=!paused;if(paused)EndTracking();Reset();break;
                 case "退出卡片":Quit();break;
             }
-        },badge.Count==2);
+        });
         menu.PlacementTarget=this;
         if(fromTray)menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         else{
@@ -179,7 +215,7 @@ sealed class Card:Window {
         if(previous!=null)previous.IsOpen=false;
     }
     void Details(){
-        if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now);
+        if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now,prefs.ShowContext,badge.Context);
     }
     async void Refresh(){
         busy=true;
@@ -253,6 +289,8 @@ sealed class Card:Window {
     void Tick(){
         var now=DateTime.UtcNow;
         var fg=Native.GetForegroundWindow();
+        bool changedForeground=fg!=lastForeground;
+        lastForeground=fg;
         if(menu!=null && menu.IsOpen && fg!=menuHost)
             menu.Dismiss();
         if(tip!=null && (Native.GetAsyncKeyState(27)&32768)!=0)CloseDetails();
@@ -277,6 +315,20 @@ sealed class Card:Window {
             tray.Text="Codex · 等待主界面加载";
             Reset();
         }
+        // Startup can leave a visible bootstrap window behind. Follow only a
+        // verified main window, never an owned dialog or another application.
+        if(changedForeground && fg!=IntPtr.Zero && fg!=host){
+            int foregroundPid;
+            Native.GetWindowThreadProcessId(fg,out foregroundPid);
+            if(foregroundPid==pid && ClientWindow.IsMain(fg,pid)){
+                host=fg;ready=false;readyFrames=0;Reset();
+            }
+        }
+        if(changedForeground && fg==host){
+            nextCheck=DateTime.MinValue;
+            if(!IsVisible)Reset();
+            else scan=DateTime.MinValue;
+        }
         // Quota belongs to the account. Visibility only controls painting and layout checks.
         UpdateStaleness();
         if(!paused && ready){
@@ -284,6 +336,7 @@ sealed class Card:Window {
                 string home=Environment.GetEnvironmentVariable("CODEX_HOME");
                 if(string.IsNullOrWhiteSpace(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
                 turns=new TurnMonitor(Path.Combine(home,"sessions"));
+                if(route==null)route=new ContextRoute(home);
             }
             int count=turns.Count;
             if(count!=-2 && count!=plan.Active){plan.Observe(count,now);Details();}
@@ -293,7 +346,7 @@ sealed class Card:Window {
         var h=host;
         Native.Box b;
         bool hide=paused || Native.IsIconic(h) || ClientWindow.Cloaked(h) || ClientWindow.Covered(h,fg);
-        if(hide!=suppressed){suppressed=hide;Reset();}
+        if(hide!=suppressed){suppressed=hide;ClearContext();Reset();}
         if(paused || Native.IsIconic(h) || !Native.GetWindowRect(h,out b))return;
         double dpi=Native.GetDpiForWindow(h)/96.0;
         if(maximized!=Native.IsZoomed(h)||h!=host||b.L!=bounds.L||b.T!=bounds.T||b.R!=bounds.R||b.B!=bounds.B||dpi!=scale){
@@ -307,6 +360,10 @@ sealed class Card:Window {
             return;
         }
         if(hide || (badge.Data==null && failures==0))return;
+        if(prefs.ShowContext && !readingContext && now>=nextContext){
+            nextContext=now.AddMilliseconds(500);
+            ReadContext();
+        }
         if(IsVisible)ClientWindow.Stack(self,host);
         if(!scanning && DateTime.UtcNow>=scan)CheckSpace();
     }
@@ -323,26 +380,32 @@ sealed class Card:Window {
         try{
             int w=bounds.R-bounds.L,height=bounds.B-bounds.T;
             var h=host;
-            int cw=(int)Math.Ceiling(badge.W*Zoom*scale),ch=(int)Math.Ceiling(badge.H*Zoom*scale),pad=(int)(4*scale);
+            int cw=(int)Math.Ceiling(badge.W*Zoom*scale),ch=0,pad=(int)(4*scale);
             var choices=new List<D.Rectangle>();
             Action<int,int> add=(right,y)=>{
                 int x=w-(int)(right*scale)-cw;
                 if(x>=pad && right>=8 && y>=85*scale && y+ch<=height-8*scale)
                     choices.Add(new D.Rectangle(x-pad,y-pad,cw+2*pad,ch+2*pad));
             };
-            if(prefs.CenterRight){
-                // Recompute from physical window bounds, never from a saved bottom offset.
-                int middle=(height-ch)/2;
-                add(17,middle);
-                // Stay near the middle even when occupied. Leave the lower corner for the pet.
-                int step=Math.Max(1,(int)(12*scale));
-                for(int delta=step;delta<=height/6;delta+=step){
-                    add(17,middle-delta);
-                    if(middle+delta+ch<=height*3/4)add(17,middle+delta);
+            // Prefer all rings; if only the shorter card fits, keep context in the popup.
+            int fullCount=0;
+            for(int pass=prefs.ShowContext && badge.Data!=null?0:1;pass<2;pass++){
+                ch=(int)Math.Ceiling(badge.HeightFor(pass==0)*Zoom*scale);
+                if(prefs.CenterRight){
+                    // Recompute from physical window bounds, never from a saved bottom offset.
+                    int middle=(height-ch)/2;
+                    add(17,middle);
+                    // Stay near the middle even when occupied. Leave the lower corner for the pet.
+                    int step=Math.Max(1,(int)(12*scale));
+                    for(int delta=step;delta<=height/6;delta+=step){
+                        add(17,middle-delta);
+                        if(middle+delta+ch<=height*3/4)add(17,middle+delta);
+                    }
+                }else{
+                    add(prefs.Right,height-(int)(prefs.Bottom*scale)-ch);
+                    for(int b=32;b<height/scale-80;b+=36)add(17,height-(int)(b*scale)-ch);
                 }
-            }else{
-                add(prefs.Right,height-(int)(prefs.Bottom*scale)-ch);
-                for(int b=32;b<height/scale-80;b+=36)add(17,height-(int)(b*scale)-ch);
+                if(pass==0)fullCount=choices.Count;
             }
             if(choices.Count==0){if(IsVisible)Reset();return;}
             var found=await Task.Run(()=>Native.Inspect(h,w,height,choices.ToArray()));
@@ -350,6 +413,7 @@ sealed class Card:Window {
             if(requested!=Percent)return;
             if(found==null){if(IsVisible)Reset();return;}
 
+            badge.ShowContext=found.Item1<fullCount;
             var next=choices[found.Item1];next.Inflate(-pad,-pad);
             bool move=!IsVisible || next!=pos;
             stable=move?0:Math.Min(5,stable+1);

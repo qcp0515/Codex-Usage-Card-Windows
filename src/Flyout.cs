@@ -69,22 +69,15 @@ sealed class Flyout : CardPopup {
         });
     }
 
-    public Flyout(bool night,bool row,bool hidden,bool maximized,int zoom,bool centered,bool atCorner,Action<int> resize,Action<string> select,bool dual=true):base(night){
+    public Flyout(bool night,bool context,bool hidden,bool maximized,int zoom,bool centered,bool atCorner,Action<int> resize,Action<string> select):base(night){
         choose=select;
         var body=new StackPanel{Width=186,Margin=new Thickness(8)};
-        if(dual){
-            var segments=new Grid{Margin=new Thickness(3)};
-            segments.ColumnDefinitions.Add(new ColumnDefinition());segments.ColumnDefinitions.Add(new ColumnDefinition());
-            var vertical=Entry("竖排","M5 2 H15 Q17 2 17 4 V7 Q17 8.5 15 8.5 H5 Q3 8.5 3 7 V4 Q3 2 5 2 Z M5 11.5 H15 Q17 11.5 17 13 V16 Q17 18 15 18 H5 Q3 18 3 16 V13 Q3 11.5 5 11.5 Z",true,!row);
-            var horizontal=Entry("横排","M2 5 Q2 3 4 3 H7 Q8.5 3 8.5 5 V15 Q8.5 17 7 17 H4 Q2 17 2 15 Z M11.5 5 Q11.5 3 13 3 H16 Q18 3 18 5 V15 Q18 17 16 17 H13 Q11.5 17 11.5 15 Z",true,row);
-            Grid.SetColumn(horizontal,1);segments.Children.Add(vertical);segments.Children.Add(horizontal);
-            body.Children.Add(new ContinuousBorder(10){Background=Paint("F1F3F5","191A1C"),Child=segments,Margin=new Thickness(2,2,2,7)});
-        }
         body.Children.Add(SizeControl(maximized,zoom,resize));
         body.Children.Add(new Border{Height=1,Background=Paint("EDEEF0","3A3C40"),Margin=new Thickness(9,0,9,5)});
         body.Children.Add(Entry("立即刷新","M17 8 A7.2 7.2 0 1 0 16.6 13 M17 3 V8 H12"));
-        body.Children.Add(Entry("右侧居中","M15 3 H5 Q3 3 3 5 V15 Q3 17 5 17 H15 M8 10 H17 M14 7 L17 10 L14 13",false,centered));
-        body.Children.Add(Entry("恢复右下角","M9 3 H5 Q3 3 3 5 V15 Q3 17 5 17 H15 Q17 17 17 15 V11 M8 8 L13 13 M8.5 13 H13 V8.5",false,!centered && atCorner));
+        body.Children.Add(Entry("显示上下文","M10 2 A8 8 0 1 1 2 10 M10 6 A4 4 0 1 1 6 10",context));
+        body.Children.Add(Entry("右侧居中","M15 3 H5 Q3 3 3 5 V15 Q3 17 5 17 H15 M8 10 H17 M14 7 L17 10 L14 13",centered));
+        body.Children.Add(Entry("恢复右下角","M9 3 H5 Q3 3 3 5 V15 Q3 17 5 17 H15 Q17 17 17 15 V11 M8 8 L13 13 M8.5 13 H13 V8.5",!centered && atCorner));
         body.Children.Add(Entry(hidden?"显示卡片":"隐藏卡片","M1.5 10 Q10 -2 18.5 10 Q10 22 1.5 10 Z M12.6 10 A2.6 2.6 0 1 1 7.4 10 A2.6 2.6 0 1 1 12.6 10"+(hidden?"":" M3 3 L17 17")));
         body.Children.Add(new Border{Height=1,Background=Paint("EDEEF0","3A3C40"),Margin=new Thickness(9,5,9,5)});
         body.Children.Add(Entry("退出卡片","M10 2 V9 M5.6 4.5 A7.3 7.3 0 1 0 14.4 4.5"));
@@ -130,25 +123,25 @@ sealed class Flyout : CardPopup {
         };
         return section;
     }
-    Button Entry(string name,string path,bool segment=false,bool selected=false){
-        var line=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=segment?HorizontalAlignment.Center:HorizontalAlignment.Left,Margin=new Thickness(segment?0:10,0,0,0)};
+    Button Entry(string name,string path,bool selected=false){
+        var line=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(10,0,0,0)};
         var glyph=new Path{Data=Geometry.Parse(path),Stroke=selected?accent:muted,StrokeThickness=1.65,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
         var canvas=new Canvas{Width=20,Height=20};canvas.Children.Add(glyph);
         line.Children.Add(new Viewbox{Child=canvas,Width=16,Height=16});
-        line.Children.Add(new TextBlock{Text=name,FontSize=12.5,FontFamily=new FontFamily("Microsoft YaHei UI"),FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal,Foreground=selected?accent:ink,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(segment?6:11,0,0,0)});
+        line.Children.Add(new TextBlock{Text=name,FontSize=12.5,FontFamily=new FontFamily("Microsoft YaHei UI"),FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal,Foreground=selected?accent:ink,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(11,0,0,0)});
         var content=new Grid();
         content.Children.Add(line);
-        if(selected && !segment){
+        if(selected){
             var check=new Path{Data=Geometry.Parse("M1 6 L5 10 L13 2"),Stroke=accent,StrokeThickness=1.7,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,
                 VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,13,0)};
             content.Children.Add(check);
         }
-        Brush normal=selected && segment?Paint("FFFFFF","3C4043"):Brushes.Transparent;
-        var border=new ContinuousBorder(7){Background=normal,Child=content,Effect=selected && segment?Shadow(3,1,.12):null};
-        var button=new Button{Content=border,Height=segment?30:34,Template=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))}};
+        Brush normal=Brushes.Transparent;
+        var border=new ContinuousBorder(7){Background=normal,Child=content};
+        var button=new Button{Content=border,Height=34,Template=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))}};
         AutomationProperties.SetName(button,name);
-        button.MouseEnter+=(s,e)=>{if(!selected || !segment)border.Background=segment?Paint("E7EAED","2E3034"):hover;};
+        button.MouseEnter+=(s,e)=>{border.Background=hover;};
         button.MouseLeave+=(s,e)=>border.Background=normal;
         button.Click+=(s,e)=>Dismiss(name);
         return button;

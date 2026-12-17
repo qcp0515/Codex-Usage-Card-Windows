@@ -9,9 +9,13 @@ sealed class DetailPopup : CardPopup {
     readonly StackPanel body=new StackPanel{Margin=new Thickness(16,13,16,12)};
     readonly Brush line,warning;
     readonly TextBlock[] countdowns=new TextBlock[2];
+    readonly TextBlock[] markers=new TextBlock[3];
+    static readonly string[] hints={"留意","建议压缩","建议新开"};
+    UniformGrid guide;
     Quota.Window[] shown;
     DateTime updated;
-    bool stale;
+    bool stale,showContext;
+    TextBlock contextAmount,contextTokens;
     string error;
     int state;
     public bool Night {get{return dark;}}
@@ -33,29 +37,63 @@ sealed class DetailPopup : CardPopup {
         return "还剩 "+(span.Days>0?span.Days+"天 ":"")+span.Hours+"时 "+span.Minutes+"分";
     }
     // Keep the visual tree while the pointer rests on the card.
-    public void Render(Quota.Window[] data,bool expired,string problem,DateTime last,int active,DateTime now){
+    public void Render(Quota.Window[] data,bool expired,string problem,DateTime last,int active,DateTime now,bool enabled=false,ContextReading context=null){
         int mode=Math.Sign(active);
-        if(data!=shown || stale!=expired || error!=problem || updated!=last || state!=mode){
-            shown=data;stale=expired;error=problem;updated=last;state=mode;
+        bool layout=enabled!=showContext || data!=shown || stale!=expired || error!=problem || updated!=last || state!=mode;
+        if(layout){
+            showContext=enabled;shown=data;stale=expired;error=problem;updated=last;state=mode;
             Build();
-            var target=PlacementTarget as FrameworkElement;
-            if(target!=null){
-                Child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-                VerticalOffset=(target.ActualHeight-Child.DesiredSize.Height)/2;
-            }
         }
-        if(data==null)return;
+        if(data==null){if(layout)AlignPopup();return;}
+        if(showContext){
+            int used=Badge.UsedPercent(context);
+            string amount=used<0?"—":"已用 "+used+"%";
+            if(contextAmount.Text!=amount){
+                contextAmount.Text=amount;
+                contextAmount.Foreground=used<0?muted:AmountColor(100-used);
+            }
+            var visibility=used<0?Visibility.Collapsed:Visibility.Visible;
+            if(guide.Visibility!=visibility){guide.Visibility=visibility;layout=true;}
+            if(used>=0){
+                for(int i=0;i<markers.Length;i++){
+                    double threshold=Badge.Threshold(i,context.Window);
+                    markers[i].Text=threshold.ToString("0.#%")+" "+hints[i];
+                    bool reached=context.Used>=threshold*context.Window;
+                    markers[i].Foreground=reached?ink:muted;
+                    markers[i].FontWeight=reached?FontWeights.SemiBold:FontWeights.Normal;
+                }
+            }
+            contextTokens.Text=used<0?"暂无当前对话数据":
+                string.Format("{0:N0} / {1:N0} tokens",context.Used,context.Window);
+        }
         for(int i=0;i<data.Length;i++){
             if(data[i].Reset<=0)continue;
             string value=Until(DateTimeOffset.FromUnixTimeSeconds(data[i].Reset).LocalDateTime,now);
             if(countdowns[i].Text!=value)countdowns[i].Text=value;
         }
+        // Measure after all labels are populated, including on the first hover.
+        if(layout)AlignPopup();
+    }
+    void AlignPopup(){
+        var target=PlacementTarget as FrameworkElement;
+        if(target==null)return;
+        Child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        VerticalOffset=(target.ActualHeight-Child.DesiredSize.Height)/2;
+    }
+    Brush AmountColor(int remaining){
+        var color=Badge.Ring(remaining,dark);
+        // Keep the hue of bright ring strokes legible on a white surface.
+        if(!dark){
+            double factor=Math.Min(1,135.0/Math.Max(1,(int)color.G));
+            color=Color.FromRgb((byte)(color.R*factor),(byte)(color.G*factor),(byte)(color.B*factor));
+        }
+        return new SolidColorBrush(color);
     }
     void Build(){
         body.Children.Clear();
         Array.Clear(countdowns,0,countdowns.Length);
         bool dual=shown!=null && shown.Length==2;
-        body.Width=dual?278:176;
+        body.Width=dual || showContext?278:176;
         var head=new Grid();
         head.Children.Add(Text("剩余额度",ink,13,true));
         if(shown!=null){
@@ -81,13 +119,7 @@ sealed class DetailPopup : CardPopup {
             var q=shown[i];
             var col=new StackPanel();
             col.Children.Add(Text(Badge.Label(q.Minutes),muted,12));
-            var color=Badge.Ring(q.Remaining,dark);
-            // Keep the hue of bright ring strokes legible on a white surface.
-            if(!dark){
-                double factor=Math.Min(1,135.0/Math.Max(1,(int)color.G));
-                color=Color.FromRgb((byte)(color.R*factor),(byte)(color.G*factor),(byte)(color.B*factor));
-            }
-            var amount=Text(q.Remaining+"%",stale?muted:new SolidColorBrush(color),27,true);
+            var amount=Text(q.Remaining+"%",stale?muted:AmountColor(q.Remaining),27,true);
             amount.FontFamily=new FontFamily("Segoe UI");
             amount.Margin=new Thickness(0,0,0,4);
             col.Children.Add(amount);
@@ -102,10 +134,35 @@ sealed class DetailPopup : CardPopup {
                 BorderThickness=new Thickness(i==0?0:1,0,0,0),Padding=new Thickness(i==0?0:14,0,0,0)});
         }
         body.Children.Add(columns);
+        if(showContext){
+            var section=new StackPanel();
+            var row=new Grid();
+            row.Children.Add(Text("当前对话上下文",ink,12,true));
+            contextAmount=Text("—",muted,12,true);
+            contextAmount.HorizontalAlignment=HorizontalAlignment.Right;
+            row.Children.Add(contextAmount);
+            section.Children.Add(row);
+            contextTokens=Text("暂无当前对话数据",muted,11.5);
+            contextTokens.Margin=new Thickness(0,4,0,0);
+            section.Children.Add(contextTokens);
+            guide=new UniformGrid{Rows=1,Columns=3,Margin=new Thickness(0,8,0,0)};
+            for(int i=0;i<3;i++){
+                var item=new StackPanel{Orientation=Orientation.Horizontal,
+                    HorizontalAlignment=i==0?HorizontalAlignment.Left:i==1?HorizontalAlignment.Center:HorizontalAlignment.Right};
+                item.Children.Add(new Border{Width=3,Height=10,CornerRadius=new CornerRadius(1.5),
+                    Background=Badge.MarkerBrush(i),Margin=new Thickness(0,0,5,0)});
+                markers[i]=Text("",muted,11);
+                item.Children.Add(markers[i]);
+                guide.Children.Add(item);
+            }
+            section.Children.Add(guide);
+            body.Children.Add(new Border{BorderBrush=line,BorderThickness=new Thickness(0,1,0,0),
+                Margin=new Thickness(0,12,0,0),Padding=new Thickness(0,10,0,0),Child=section});
+        }
         var footer=new StackPanel{Orientation=Orientation.Horizontal};
         footer.Children.Add(new Path{Data=Geometry.Parse("M6 0.8 A5.2 5.2 0 1 1 5.99 0.8 Z M6 3 V6 L8.2 7.2"),
             Stroke=muted,StrokeThickness=1.1,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});
-        footer.Children.Add(Text("更新于 "+updated.ToString("HH:mm:ss"),muted,11.5));
+        footer.Children.Add(Text("额度更新于 "+updated.ToString("HH:mm:ss"),muted,11.5));
         body.Children.Add(new Border{BorderBrush=line,BorderThickness=new Thickness(0,1,0,0),
             Margin=new Thickness(0,12,0,0),Padding=new Thickness(0,9,0,0),Child=footer});
     }

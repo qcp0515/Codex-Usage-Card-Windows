@@ -6,11 +6,34 @@ using System.Windows.Media.Animation;
 
 sealed class Badge : FrameworkElement {
     public Quota.Window[] Data;
-    public bool Horizontal, Stale;
+    public bool ShowContext, Stale;
+    public ContextReading Context;
+    internal static int UsedPercent(ContextReading value){
+        if(value==null || value.Window<=0 || value.Used<0)return -1;
+        return (int)Math.Round(100*Math.Min(1,(double)value.Used/value.Window));
+    }
+    // Advisory thresholds from Context-watching-ball, not client limits.
+    static readonly double[] WindowLevels={.25,.40,.60};
+    static readonly double[] BudgetLevels={.50,.80,1.15};
+    static readonly string[] MarkerColors={"E5AF22","F07822","E44252"};
+    internal static double Threshold(int level,long window){
+        return Math.Min(WindowLevels[level],160000.0*BudgetLevels[level]/window);
+    }
+    internal static Brush MarkerBrush(int level){return Brush(MarkerColors[level]);}
+    void Markers(DrawingContext dc,Point center,double radius){
+        var halo=new Pen(new SolidColorBrush(Surface),.65);
+        for(int level=0;level<3;level++){
+            double angle=2*Math.PI*Threshold(level,Context.Window);
+            var direction=new Vector(Math.Sin(angle),-Math.Cos(angle));
+            dc.DrawEllipse(MarkerBrush(level),halo,center+direction*radius,1.38,1.38);
+        }
+    }
     public Color Surface=Colors.White;
     public int Count { get {return Data==null?0:Data.Length;} }
-    public int W {get{return Data!=null && Horizontal && Count==2 ? 78 : 40;}}
-    public int H {get{return Data==null?48:!Horizontal && Count==2 ? 142 : 72;}}
+    public int W {get{return 40;}}
+    const int Pitch=62,ContextGap=7;
+    public int HeightFor(bool context){return Data==null?48:68+Pitch*(Count-1)+(context?Pitch+ContextGap:0);}
+    public int H {get{return HeightFor(ShowContext);}}
     readonly ContinuousOutline outline=new ContinuousOutline(12);
     bool firstReading;
     double[] from={0,0};
@@ -65,19 +88,23 @@ sealed class Badge : FrameworkElement {
             Text(dc,"重试中",20,29,9,Brush(dark?"E7E8EC":"55616D"),false);
             return;
         }
-        for(int i=0;i<Count;i++){
-            var q=Data==null?null:Data[i];
-            double x=Horizontal&&Count==2?21+36*i:20,y=22+(Horizontal?0:68*i);
-            int value=q==null?-1:q.Remaining;
-            double v=q==null?0:from[i]+(value-from[i])*(double)GetValue(ProgressProperty);
+        for(int i=0;i<Count+(ShowContext?1:0);i++){
+            bool context=i==Count;
+            double x=20,y=21+Pitch*i+(context?ContextGap:0);
+            if(context){
+                var line=new Pen(Brush(dark?"34FFFFFF":"22000000"),.8);
+                dc.DrawLine(line,new Point(10,y-21),new Point(30,y-21));
+            }
+            int value=context?UsedPercent(Context):Data[i].Remaining;
+            double v=context?value:from[i]+(value-from[i])*(double)GetValue(ProgressProperty);
             var center=new Point(x,y);
-            bool muted=Stale || q==null;
-            double remaining=firstReading?value:v;
+            bool muted=context?value<0:Stale;
+            double remaining=context?100-value:firstReading?value:v;
             var arcColor=muted?Colors.Gray:Ring(remaining,dark);
             var track=Mix(Surface,arcColor,dark?.17:.26);
             var ink=dark?Color.FromRgb(245,247,245):Color.FromRgb(37,49,58);
             if(!muted)ink=Mix(ink,dark?Color.FromRgb(255,145,137):Color.FromRgb(191,39,39),(20-remaining)/12.0);
-            const double r=11.25;
+            const double r=12.85;
             dc.DrawEllipse(null,new Pen(new SolidColorBrush(track),3.6),center,r,r);
             var pen=new Pen(new SolidColorBrush(arcColor),3.9){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
             if(v>=99.99)dc.DrawEllipse(null,pen,center,r,r);
@@ -89,8 +116,9 @@ sealed class Badge : FrameworkElement {
                 }
                 dc.DrawGeometry(null,pen,arc);
             }
-            Text(dc,q==null?"—":value+"%",x,y+15,11.5,new SolidColorBrush(ink),true);
-            Text(dc,Label(q==null?(i==0?300:10080):q.Minutes),x,y+31,8.5,Brush(dark?"B6BBB7":"65737C"),false);
+            if(context && !muted)Markers(dc,center,r);
+            Text(dc,value<0?"—":value+"%",x,y+16,11.5,new SolidColorBrush(ink),true);
+            Text(dc,context?"上下文":Label(Data[i].Minutes),x,y+31,8.5,Brush(dark?"B6BBB7":"65737C"),false);
         }
     }
 }

@@ -2,25 +2,40 @@
 
 [简体中文](README.md) · [Automatic startup](#automatic-startup) · [Troubleshooting](#troubleshooting) · [MIT license](LICENSE) · [Download for Windows](https://github.com/qcp0515/Codex-Usage-Card-Windows/releases)
 
-See your remaining Codex allowance and when it resets. The card shows one or two rings beside your conversation, depending on which limits your account reports, such as the five-hour and weekly limits.
+See **how much quota remains, when it resets and how much context the current conversation uses**. The card looks for blank space along the right edge of the Codex window and follows it as you move or resize it.
 
-![Light vertical and dark horizontal layouts with the actual Chinese settings menus](docs/images/preview.png)
+![Light three-ring card with hover details and dark weekly and context rings with the settings menu](docs/images/preview.png)
 
-*All previews use the app’s WPF controls with sample data. Both themes support horizontal, vertical and single-ring layouts.*
+*The previews use the app’s WPF controls with sample data. The app supports light and dark themes. Its interface is in Simplified Chinese.*
 
-This unofficial C# and WPF utility uses a separate overlay. It does not patch the desktop client or open a debugging port. **The app UI is in Simplified Chinese.** The menu translations below cover the main controls.
+This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
-## Hover details
+**v1.1.0** adds a context ring and uses a single vertical layout with larger rings and tighter spacing. When you switch back to the client, the card checks the main window and available space again. This helps it reappear if you switched away during startup. This release also fixes missing warning labels in the hover panel after resizing.
 
-Move the pointer between the card and the details panel to keep it open. The panel closes when you leave both. It shows the percentage left, local reset time and countdown for each limit. The top right shows activity and refresh frequency. The bottom shows the last successful update. If a query fails, the panel explains the problem and flags stale readings.
+## Reading the rings and hover panel
 
-![Two limits in light mode and a weekly limit in dark mode with reset times, countdowns and refresh status](docs/images/hover.png)
+- **Quota rings show the percentage left** for the periods your account reports, such as five hours and one week. Their colors shift toward red as the balance falls.
+- **The context ring shows the percentage used** in the current local conversation. It sits below the divider and shifts toward red as usage rises. The card follows the page the client records as selected. A background task writing to another log does not switch the reading.
 
-## Single-ring mode
+Hover to see local reset times, countdowns, tokens used and the size of the context window. The upper right shows task activity and the quota refresh interval. The footer shows the last successful quota check. If a query fails, the panel explains the problem and flags stale readings. Move the pointer between the card and panel to keep it open. It closes when you leave both.
 
-When the account reports only a weekly limit, the card shows one weekly ring and a single column of hover details. The card and tray menus hide the orientation controls but keep size and position settings. When both limits return, the card restores your preferred layout.
+![Light and dark hover panels with reset times, context usage and three warning levels](docs/images/hover.png)
 
-![Weekly usage rings in light and dark modes with the shorter settings menus](docs/images/single-ring.png)
+The context ring uses the default thresholds from [Context-watching-ball](https://github.com/erdan745-ctrl/Context-watching-ball). Each dot marks whichever threshold in its row comes first. On larger context windows the dots can appear at lower percentages.
+
+| Dot | Window used | Tokens used | Suggestion |
+| --- | ---: | ---: | --- |
+| Yellow | 25% | 80,000 | Watch the context length |
+| Orange | 40% | 128,000 | Consider compacting the conversation |
+| Red | 60% | 184,000 | Consider starting a new conversation |
+
+The dots are advisory. The card never compacts a conversation or starts a new one. The client may compact at a different point.
+
+## Quota only
+
+Right-click the card or tray icon and uncheck **显示上下文** (Show context). If your account reports only a weekly limit, this leaves a single weekly ring. Check the option again to restore the context ring.
+
+![Weekly ring in light and dark themes with Show context turned off](docs/images/single-ring.png)
 
 ## Requirements
 
@@ -48,16 +63,16 @@ Right-click the card or its tray icon. Drag the card to position it manually. Cl
 
 | Label | Action |
 | --- | --- |
-| 竖排 / 横排 | With two rings, stack them vertically or place them side by side |
+| 显示上下文 | Show or hide context usage in the card and hover panel |
 | 最大化尺寸 / 窗口尺寸 | Adjust the size from 80% to 200%. Maximized and restored windows remember separate sizes and share the same position. |
 | 右侧居中 / 恢复右下角 | Center on the right edge or return to the lower-right corner |
 | 立即刷新 | Request an update |
 | 隐藏卡片 / 显示卡片 | Pause or resume the card, new requests and session monitoring |
 | 退出卡片 | Exit the current instance. This leaves any startup task in place. |
 
-![Examples of continuous color changes from 6 to 100 percent remaining](docs/images/colors.png)
+![Weekly quota ring colors at different remaining percentages](docs/images/colors.png)
 
-The rings show account allowance, not the conversation’s context length. The card looks for unused space and may hide when space is limited. It also hides when the client is minimized or another foreground window is maximized or full-screen on the same monitor. Smaller foreground windows can cover the card.
+When space is tight, the card can show only the quota rings and keep context in the hover panel. If even the quota rings do not fit, the card hides. It also hides when the client is minimized or another foreground window is maximized or full-screen on the same monitor. Smaller foreground windows can cover the card.
 
 ## Automatic startup
 
@@ -93,6 +108,7 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 - Idle checks run about every 60 seconds and pause while minimized. If monitoring fails, the usual fallback is 30 seconds. Slow requests and retries can extend these intervals.
 - Quota requests use the bundled CLI’s `app-server --stdio` and `account/rateLimits/read`. This needs network access and uses the CLI’s login environment. You do not need to paste an API key. If you use multiple accounts, check which one the CLI uses.
 - The app reads bytes from recent local JSONL session files under `CODEX_HOME\sessions` or `.codex\sessions` in your profile. It checks line prefixes for task events and turn IDs. The files can contain conversations. The card does not copy or upload the logs.
+- With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops these checks and leaves task monitoring active.
 - The app examines window pixels in memory to find space. It does not save screenshots. While the menu is open, a temporary mouse hook detects outside clicks without logging them. Layout preferences go to `layout.json` beside the EXE. The optional startup scripts inspect local packages, events and tasks. See [compatibility notes](docs/compatibility.md).
 
 ## Troubleshooting
@@ -103,7 +119,8 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 | Manual launch works but auto-start fails | Launch from Start and repeat the check. Missing event 201, restricted logs or task permissions can prevent registration. Manual use still works. |
 | Scripts are blocked | Continue manually. If you trust and verified the release and policy permits, check the ZIP’s Properties for Unblock before extracting again. Respect managed-device policies. |
 | Legacy task warning | An enabled `CodexUsageCard-ChatGPT` task was found. Check its target in Task Scheduler before deciding whether to migrate. The script leaves it alone. |
-| Retrying, gray rings or a single ring | Hover to check status. Confirm login, connectivity and proxy settings. Previous readings turn gray after about 90 seconds of failed updates or a reset boundary. A single reported window produces a single ring. |
+| Retrying or gray quota rings | Hover to check status. Confirm login, connectivity and proxy settings. Previous readings turn gray after about 90 seconds of failed updates or a reset boundary. |
+| Context shows a dash or the wrong conversation | New or compacted conversations need a fresh usage record. Check that the conversation is local. Multiple windows can share one page record. Conflicting account records prevent selection. See [compatibility notes](docs/compatibility.md). |
 | Settings do not persist | Choose a user-writable folder. Disable startup before moving the app. |
 
 When reporting a problem, include Windows and client versions, display scaling, reproduction steps and a redacted error. Do not attach credentials, raw session files or unredacted conversations.

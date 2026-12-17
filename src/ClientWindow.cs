@@ -18,6 +18,16 @@ static class ClientWindow {
         int flag;
         return DwmGetWindowAttribute(h,14,out flag,4)==0 && flag!=0;
     }
+    internal static bool IsMain(IntPtr h,int pid){
+        if(!IsWindowVisible(h) || IsIconicOrTool(h) || GetWindow(h,4)!=IntPtr.Zero || Cloaked(h))return false;
+        try{using(var process=Process.GetProcessById(pid))return process.MainWindowHandle==h;}
+        catch(ArgumentException){return false;}
+        catch(InvalidOperationException){return false;}
+        catch(System.ComponentModel.Win32Exception){return false;}
+    }
+    static bool IsIconicOrTool(IntPtr h){
+        return Native.IsIconic(h) || (Native.GetWindowLong(h,-20)&0x80)!=0;
+    }
     public static IntPtr Find(out int id,out string exe){
         bool starting;
         return Find(out id,out exe,out starting);
