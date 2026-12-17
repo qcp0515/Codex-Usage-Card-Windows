@@ -58,7 +58,7 @@ sealed class DetailPopup : CardPopup {
                 for(int i=0;i<markers.Length;i++){
                     double threshold=Badge.Threshold(i,context.Window);
                     markers[i].Text=threshold.ToString("0.#%")+" "+hints[i];
-                    bool reached=context.Used>=threshold*context.Window;
+                    bool reached=(double)context.Used/context.Window>=threshold;
                     markers[i].Foreground=reached?ink:muted;
                     markers[i].FontWeight=reached?FontWeights.SemiBold:FontWeights.Normal;
                 }

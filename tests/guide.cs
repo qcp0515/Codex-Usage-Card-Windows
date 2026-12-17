@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -14,6 +14,12 @@ class GuideTest {
  }
  [STAThread] static int Main(){
   try{
+   foreach(long window in new long[]{128000,258400,366700,475000,1000000}){
+    double offset=window<=258400?0:window>=475000?5:2.5;
+    for(int i=0;i<3;i++){
+     if(Math.Abs(Badge.Threshold(i,window)*100-(new[]{25,40,60}[i]-offset))>.001)throw new Exception("threshold");
+    }
+   }
    var now=DateTime.Now;
    var target=new Border();
    var data=new[]{new Quota.Window{Minutes=300,Remaining=30},new Quota.Window{Minutes=10080,Remaining=51}};
@@ -21,7 +27,7 @@ class GuideTest {
     var popup=new DetailPopup(dark){PlacementTarget=target};
     foreach(double scale in new[]{1,1.35,1,1.35,.8,2}){
      target.Arrange(new Rect(0,0,40*scale,199*scale));
-     foreach(int window in new[]{258400,0,258400,1000000}){
+     foreach(int window in new[]{258400,0,258400,475000,400000,1000000}){
       var ctx=window==0?null:new ContextReading{Used=194000,Window=window};
       popup.Render(data,false,"",now,scale==1?0:1,now,true,ctx);
       var child=popup.Child;
@@ -31,7 +37,7 @@ class GuideTest {
      }
     }
    }
-   Console.WriteLine("PASS 36 visible guide layouts");return 0;
+   Console.WriteLine("PASS 60 visible guide layouts");return 0;
   }catch(Exception e){Console.WriteLine(e.Message);return 1;}
  }
 }

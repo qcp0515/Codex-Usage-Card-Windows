@@ -12,12 +12,13 @@ sealed class Badge : FrameworkElement {
         if(value==null || value.Window<=0 || value.Used<0)return -1;
         return (int)Math.Round(100*Math.Min(1,(double)value.Used/value.Window));
     }
-    // Advisory thresholds from Context-watching-ball, not client limits.
-    static readonly double[] WindowLevels={.25,.40,.60};
-    static readonly double[] BudgetLevels={.50,.80,1.15};
+    // Advisory percentages, interpolated between the two window profiles.
+    static readonly int[] Standard={25,40,60},Large={20,35,55};
     static readonly string[] MarkerColors={"E5AF22","F07822","E44252"};
     internal static double Threshold(int level,long window){
-        return Math.Min(WindowLevels[level],160000.0*BudgetLevels[level]/window);
+        double t=Math.Max(0,Math.Min(1,(window-258400.0)/(475000-258400)));
+        double percent=Standard[level]+(Large[level]-Standard[level])*t;
+        return Math.Round(percent,1,MidpointRounding.AwayFromZero)/100;
     }
     internal static Brush MarkerBrush(int level){return Brush(MarkerColors[level]);}
     void Markers(DrawingContext dc,Point center,double radius){

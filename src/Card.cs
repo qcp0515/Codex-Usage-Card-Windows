@@ -374,6 +374,18 @@ sealed class Card:Window {
         if(!IsVisible)Show();
         ClientWindow.Stack(self,host);
     }
+    internal static IEnumerable<int> CenterPositions(int height,int cardHeight,double dpi){
+        int middle=(height-cardHeight)/2;
+        yield return middle;
+        int step=Math.Max(1,(int)(12*dpi));
+        // Try the nearest space first. Keep the bottom 15% free when shifting down.
+        int limit=height/4;
+        int down=Math.Min(limit,height*85/100-cardHeight-middle);
+        for(int offset=step;offset<limit+step;offset+=step){
+            yield return middle-Math.Min(limit,offset);
+            if(down>offset-step)yield return middle+Math.Min(down,offset);
+        }
+    }
     async void CheckSpace(){
         scanning=true;
         int requested=Percent,startRevision=revision;
@@ -392,15 +404,7 @@ sealed class Card:Window {
             for(int pass=prefs.ShowContext && badge.Data!=null?0:1;pass<2;pass++){
                 ch=(int)Math.Ceiling(badge.HeightFor(pass==0)*Zoom*scale);
                 if(prefs.CenterRight){
-                    // Recompute from physical window bounds, never from a saved bottom offset.
-                    int middle=(height-ch)/2;
-                    add(17,middle);
-                    // Stay near the middle even when occupied. Leave the lower corner for the pet.
-                    int step=Math.Max(1,(int)(12*scale));
-                    for(int delta=step;delta<=height/6;delta+=step){
-                        add(17,middle-delta);
-                        if(middle+delta+ch<=height*3/4)add(17,middle+delta);
-                    }
+                    foreach(int y in CenterPositions(height,ch,scale))add(17,y);
                 }else{
                     add(prefs.Right,height-(int)(prefs.Bottom*scale)-ch);
                     for(int b=32;b<height/scale-80;b+=36)add(17,height-(int)(b*scale)-ch);

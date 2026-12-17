@@ -16,5 +16,9 @@ try {
     if($LASTEXITCODE){throw 'Build failed guide'}
     & (Join-Path $PWD.Path 'work\dynamic\guide.exe')
     if($LASTEXITCODE){throw 'Test failed guide'}
+    & $csc /nologo /unsafe /platform:x64 /main:PlacementTest /codepage:65001 /out:work\dynamic\placement.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\PresentationFramework.dll" /r:System.Xaml.dll src\*.cs tests\placement.cs
+    if($LASTEXITCODE){throw 'Build failed placement'}
+    & (Join-Path $PWD.Path 'work\dynamic\placement.exe')
+    if($LASTEXITCODE){throw 'Test failed placement'}
 }finally{Pop-Location}
 

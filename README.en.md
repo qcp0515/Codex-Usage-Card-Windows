@@ -10,7 +10,7 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
-**v1.1.0** adds a context ring and uses a single vertical layout with larger rings and tighter spacing. When you switch back to the client, the card checks the main window and available space again. This helps it reappear if you switched away during startup. This release also fixes missing warning labels in the hover panel after resizing.
+**v1.1.1** searches farther above and below the right-center position to keep all rings visible around controls such as image navigation arrows. It can shift by up to a quarter of the window height and leaves the bottom 15% clear when moving down. Context warnings now adapt to the reported window size.
 
 ## Reading the rings and hover panel
 
@@ -21,13 +21,13 @@ Hover to see local reset times, countdowns, tokens used and the size of the cont
 
 ![Light and dark hover panels with reset times, context usage and three warning levels](docs/images/hover.png)
 
-The context ring uses the default thresholds from [Context-watching-ball](https://github.com/erdan745-ctrl/Context-watching-ball). Each dot marks whichever threshold in its row comes first. On larger context windows the dots can appear at lower percentages.
+The warning dots were inspired by [Context-watching-ball](https://github.com/erdan745-ctrl/Context-watching-ball). This card sets its own advisory levels based on the context window reported by the client. Between 258,400 and 475,000 tokens, the percentages vary linearly and are rounded to one decimal place.
 
-| Dot | Window used | Tokens used | Suggestion |
-| --- | ---: | ---: | --- |
-| Yellow | 25% | 80,000 | Watch the context length |
-| Orange | 40% | 128,000 | Consider compacting the conversation |
-| Red | 60% | 184,000 | Consider starting a new conversation |
+| Context window (tokens) | Yellow · Watch usage | Orange · Consider compacting | Red · Consider a new chat |
+| --- | ---: | ---: | ---: |
+| 258,400 or fewer | 25% | 40% | 60% |
+| 400,000 | 21.7% | 36.7% | 56.7% |
+| 475,000 or more | 20% | 35% | 55% |
 
 The dots are advisory. The card never compacts a conversation or starts a new one. The client may compact at a different point.
 
