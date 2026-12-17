@@ -10,6 +10,8 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
+**v1.1.2** The context ring now updates as soon as the client writes the first complete usage record for a new local chat. You no longer need to switch away and back.
+
 **v1.1.1** searches farther above and below the right-center position to keep all rings visible around controls such as image navigation arrows. It can shift by up to a quarter of the window height and leaves the bottom 15% clear when moving down. Context warnings now adapt to the reported window size.
 
 ## Reading the rings and hover panel

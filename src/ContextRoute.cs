@@ -22,12 +22,18 @@ internal sealed class ContextRoute {
             // No way to disambiguate routes belonging to different accounts. Fail closed.
             string raw=Single(settings,"SELECT value FROM settings WHERE key='desktop-last-route-v1' LIMIT 2");
             if(string.IsNullOrEmpty(raw))return null;
-            var location=json.Deserialize<Location>(raw);
+            // A newly created chat stores a JSON string. Sidebar navigation
+            // stores an object with the same route and additional row metadata.
+            raw=raw.Trim();
+            string route;
+            if(raw.StartsWith("\"",StringComparison.Ordinal))route=json.Deserialize<string>(raw);
+            else if(raw.StartsWith("{",StringComparison.Ordinal))route=json.Deserialize<Location>(raw).route;
+            else return null;
             const string prefix="/local/";
-            if(location==null || location.route==null || location.route.Length!=prefix.Length+36 ||
-               !location.route.StartsWith(prefix,StringComparison.Ordinal))return null;
+            if(route==null || route.Length!=prefix.Length+36 ||
+               !route.StartsWith(prefix,StringComparison.Ordinal))return null;
             Guid guid;
-            if(!Guid.TryParseExact(location.route.Substring(prefix.Length),"D",out guid))return null;
+            if(!Guid.TryParseExact(route.Substring(prefix.Length),"D",out guid))return null;
             string id=guid.ToString("D");
             if(id==cachedId && File.Exists(cachedPath))return cachedPath;
             // Only canonical GUID text can enter this query.

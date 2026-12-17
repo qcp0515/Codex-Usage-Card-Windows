@@ -40,6 +40,21 @@ static class ContextRouteTests {
             Expect(reader,null,"rollout pending");
             File.WriteAllText(first,"");File.WriteAllText(second,"");
             Expect(reader,first,"A");
+            // Stay on the new chat from creation through the first usage event.
+            Action<string> direct=route=>Exec(settings,"UPDATE settings SET value='\""+route+"\"'");
+            direct("/local/client-new-thread:"+b);
+            Expect(reader,null,"temporary route never reuses A");
+            direct("/local/"+b);
+            Expect(reader,second,"new chat before first usage");
+            var counts=new ContextReader();
+            if(counts.Read(reader.CurrentPath())!=null)throw new Exception("expected no data yet");
+            File.AppendAllText(second,"{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":26539},\"model_context_window\":258400}}}\n");
+            File.AppendAllText(first,"background write");
+            var usage=counts.Read(reader.CurrentPath());
+            if(usage==null || usage.Used!=26539 || usage.Window!=258400)throw new Exception("first usage");
+            Console.WriteLine("PASS first usage without sidebar navigation");
+            direct("/new");
+            Expect(reader,null,"blank chat");
             select("/local/"+b);
             File.AppendAllText(first,"background activity");
             Expect(reader,second,"B while A is writing");
