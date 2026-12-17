@@ -25,6 +25,17 @@ class GuideTest {
    var data=new[]{new Quota.Window{Minutes=300,Remaining=30},new Quota.Window{Minutes=10080,Remaining=51}};
    foreach(bool dark in new[]{false,true}){
     var popup=new DetailPopup(dark){PlacementTarget=target};
+    var badge=new Badge{Data=data};
+    foreach(bool show in new[]{true,false,true,false,true}){
+     badge.ShowContext=show;
+     if(badge.H!=(show?199:130))throw new Exception("unexpected card height");
+     popup.Render(data,false,"",now,0,now,show,new ContextReading{Used=25000,Window=258400});
+     popup.Child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+     popup.Child.Arrange(new Rect(popup.Child.DesiredSize));popup.Child.UpdateLayout();
+     visible=0;Check(popup.Child);
+     if(visible!=(show?3:0))throw new Exception("context section");
+    }
+    Console.WriteLine("PASS quota-only and full card heights and hover transitions");
     foreach(double scale in new[]{1,1.35,1,1.35,.8,2}){
      target.Arrange(new Rect(0,0,40*scale,199*scale));
      foreach(int window in new[]{258400,0,258400,475000,400000,1000000}){

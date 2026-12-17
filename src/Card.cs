@@ -40,6 +40,9 @@ sealed class Card:Window {
     }
     readonly ContextReader contextReader=new ContextReader();
     ContextRoute route;
+    readonly SettingsPage settingsPage=new SettingsPage();
+    bool onSettings;
+    bool ContextVisible {get{return prefs.ShowContext && !onSettings;}}
     bool readingContext;
     int contextEpoch;
     DateTime nextContext;
@@ -53,11 +56,14 @@ sealed class Card:Window {
     // growing log so a background conversation cannot win a switch race.
     async void ReadContext(){
         readingContext=true;
-        int epoch=contextEpoch;
+        int epoch=contextEpoch,client=pid;
+        bool settings=false;
         var previous=badge.Context;
         try{
             var value=await Task.Run(()=>{
                 try{
+                    settings=settingsPage.Check(client);
+                    if(settings)return null;
                     string path=route.CurrentPath();
                     if(path==null)return null;
                     var reading=contextReader.Read(path);
@@ -65,7 +71,14 @@ sealed class Card:Window {
                 }catch(Exception){ /* Client database may be busy or updating. */ }
                 return null;
             });
-            if(contextEpoch!=epoch)return;
+            if(contextEpoch!=epoch || pid!=client)return;
+            if(settings!=onSettings){
+                onSettings=settings;
+                badge.Context=value;
+                badge.InvalidateVisual();
+                Reset();
+                return;
+            }
             var old=badge.Context;
             if(old==value || (old!=null && value!=null && old.Used==value.Used && old.Window==value.Window))return;
             badge.Context=value;
@@ -215,7 +228,7 @@ sealed class Card:Window {
         if(previous!=null)previous.IsOpen=false;
     }
     void Details(){
-        if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now,prefs.ShowContext,badge.Context);
+        if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now,ContextVisible,badge.Context);
     }
     async void Refresh(){
         busy=true;
@@ -401,7 +414,7 @@ sealed class Card:Window {
             };
             // Prefer all rings; if only the shorter card fits, keep context in the popup.
             int fullCount=0;
-            for(int pass=prefs.ShowContext && badge.Data!=null?0:1;pass<2;pass++){
+            for(int pass=ContextVisible && badge.Data!=null?0:1;pass<2;pass++){
                 ch=(int)Math.Ceiling(badge.HeightFor(pass==0)*Zoom*scale);
                 if(prefs.CenterRight){
                     foreach(int y in CenterPositions(height,ch,scale))add(17,y);

@@ -51,3 +51,9 @@ The Windows event trigger responds to future matches. A past match cannot guaran
 1. Enable **显示上下文** and open a local Codex conversation. The card uses Windows `winsqlite3.dll` to open two databases read-only under `CODEX_HOME` (by default, `.codex` in your profile). It checks `desktop-last-route-v1` in `.codex-global-state.sqlite`, then looks up the local thread ID in `state_5.sqlite` to find its `.jsonl` file under `sessions`.
 2. Wait for a complete `token_count` event. The card calculates usage as `last_token_usage.total_tokens / model_context_window`. When switching conversations, it scans up to the last 2 MiB of the log and then reads new entries incrementally. It may show a dash for a new or recently compacted conversation, a locked database or a log with no recent complete usage record. Compressed `.jsonl.zst` files are unsupported.
 3. Multiple windows can share the same page record, so independent tracking per window is unreliable. The card suppresses context readings if it finds more than one account route. Client updates may change the internal tables or log format. If this happens, turn off Show context and keep using the quota rings.
+
+## 设置与个人资料页 / Settings and Profile
+
+在启用上下文时，程序从客户端应用包的 `LocalCache/Local/Codex/Logs` 目录中定位当前主进程日志。首次最多检查末尾 512 KiB，之后按新增内容读取，识别主窗口的 `ownerRoutePath`。页面状态不会改写“显示上下文”偏好。日志格式、窗口编号或安装渠道不同，可能导致页面识别失效，卡片此时可能沿用上一条对话的读数。
+
+With context enabled, the card locates the current main process log under the app package’s `LocalCache/Local/Codex/Logs`. It reads up to the last 512 KiB initially and checks appended entries for the main window’s `ownerRoutePath`. This leaves your context preference unchanged. Different log formats, window IDs or installation channels can prevent detection, so the previous conversation’s reading may remain visible.

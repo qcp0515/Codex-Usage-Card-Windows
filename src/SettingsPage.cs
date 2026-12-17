@@ -1,0 +1,92 @@
+﻿using System;
+using System.IO;
+using System.Diagnostics;
+using System.Text;
+using System.Globalization;
+
+// Desktop settings leave desktop-last-route-v1 pointing at the underlying chat.
+// Use only main-window navigation events to temporarily suppress the context UI.
+internal sealed class SettingsPage {
+    const string Sync=" info [electron-message-handler] IAB_LIFECYCLE received browser sidebar owner sync ";
+    const string Field=" ownerRoutePath=";
+    readonly byte[] buffer=new byte[8192];
+    readonly byte[] line=new byte[1024];
+    int processId,used;
+    long offset;
+    string path;
+    DateTime nextSearch;
+    bool settings,skip;
+
+    internal void Observe(string entry){
+        if(entry.IndexOf(Sync,StringComparison.Ordinal)!=24 ||
+           !entry.EndsWith(" windowId=1",StringComparison.Ordinal))return;
+        int start=entry.IndexOf(Field,StringComparison.Ordinal);
+        if(start<0)return;
+        start+=Field.Length;
+        int end=entry.IndexOf(' ',start);
+        if(end<=start || entry[start]!='/')return;
+        string page=entry.Substring(start,end-start);
+        settings=page=="/settings" || page.StartsWith("/settings/",StringComparison.Ordinal) ||
+                 page=="/profile" || page.StartsWith("/profile/",StringComparison.Ordinal);
+    }
+    internal bool Active {get{return settings;}}
+    static string Find(int pid){
+        DateTime started;
+        using(var process=Process.GetProcessById(pid))started=process.StartTime.ToUniversalTime();
+        string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            @"Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Codex\Logs");
+        string best=null;
+        DateTime newest=started.AddSeconds(-10);
+        foreach(DateTime day in new[]{started,DateTime.UtcNow,DateTime.Now}){
+            string dir=Path.Combine(root,day.ToString("yyyy/MM/dd",CultureInfo.InvariantCulture));
+            if(!Directory.Exists(dir))continue;
+            foreach(string name in Directory.EnumerateFiles(dir,"codex-desktop-*-"+pid+"-t0-*.log")){
+                DateTime stamp=File.GetLastWriteTimeUtc(name);
+                if(stamp>newest){best=name;newest=stamp;}
+            }
+        }
+        return best;
+    }
+    public bool Check(int pid){
+        try{
+            if(pid!=processId){
+                processId=pid;path=null;settings=false;nextSearch=DateTime.MinValue;
+            }
+            if(DateTime.UtcNow>=nextSearch){
+                nextSearch=DateTime.UtcNow.AddSeconds(15);
+                string latest=Find(pid);
+                if(latest!=path){path=latest;offset=0;used=0;skip=false;settings=false;}
+            }
+            if(path==null)return false;
+            return Read(path);
+        }catch(Exception){return false;}
+    }
+    internal bool Read(string file){
+        long end=new FileInfo(file).Length;
+        if(end==offset)return settings;
+        if(end<offset || end-offset>524288){
+            offset=Math.Max(0,end-524288);skip=offset>0;used=0;settings=false;
+        }
+        using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+            stream.Position=offset;
+            while(offset<end){
+                int n=stream.Read(buffer,0,(int)Math.Min(end-offset,buffer.Length));
+                if(n==0)break;
+                for(int i=0;i<n;i++){
+                    byte value=buffer[i];
+                    if(value==10){
+                        if(!skip && used>0)Observe(Encoding.ASCII.GetString(line,0,used).TrimEnd('\r'));
+                        used=0;skip=false;
+                    }else if(!skip){
+                        if(used<line.Length)line[used++]=value;
+                        else skip=true;
+                    }
+                }
+                offset+=n;
+            }
+        }
+        Array.Clear(buffer,0,buffer.Length);
+        Array.Clear(line,used,line.Length-used);
+        return settings;
+    }
+}
