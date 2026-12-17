@@ -13,7 +13,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Enable-A
 
 ## 已验证的范围
 
-本机环境为 Windows 11 x64（26200）、.NET Framework 4.8.1、OpenAI.Codex 26.1212.2500.0。本机实测了双环悬停和右键菜单。单环使用模拟数据验证，未使用真实 Pro 账号测试。公开源码在含中文和空格的目录中通过构建和模拟测试。未在干净系统实际注册和移除新版任务。旧版 Windows、ARM64、其他渠道和客户端更新后的行为待验证。
+本机环境为 Windows 11 x64（26200）、.NET Framework 4.8.1、OpenAI.Codex 26.1212.5555.0。本机实测了双环悬停和右键菜单。单环使用模拟数据验证，未使用真实 Pro 账号测试。公开源码在含中文和空格的目录中通过构建和模拟测试。未在干净系统实际注册和移除新版任务。旧版 Windows、ARM64、其他渠道和客户端更新后的行为待验证。
 
 **第一条命令没有结果**时，请检查当前 Windows 账号是否安装了目标应用包。卡片仅检查当前会话中的 ChatGPT.exe、路径中的 OpenAI.Codex_ 目录前缀及相邻的 resources\codex.exe。它会运行这个 CLI，未校验进程的包身份或数字签名。请只使用可信安装来源，把卡片放在他人不可写的目录并以普通权限运行。
 
@@ -27,7 +27,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Enable-A
 
 ## English
 
-Local checks covered Windows 11 x64 build 26200, .NET Framework 4.8.1 and OpenAI.Codex 26.1212.2500.0 on one PC. Dual-ring hover and menu interactions were tested locally. Single-ring checks used simulated data without a live Pro account. The public sources built and passed mock tests in a path with spaces and Chinese characters. New task registration and removal on a clean PC, older Windows versions, ARM64, other distributions and future updates remain unverified.
+Local checks covered Windows 11 x64 build 26200, .NET Framework 4.8.1 and OpenAI.Codex 26.1212.5555.0 on one PC. Dual-ring hover and menu interactions were tested locally. Single-ring checks used simulated data without a live Pro account. The public sources built and passed mock tests in a path with spaces and Chinese characters. New task registration and removal on a clean PC, older Windows versions, ARM64, other distributions and future updates remain unverified.
 
 **No package result.** Check the installation for your Windows user. The running card looks for ChatGPT.exe in the current session, an OpenAI.Codex_ path prefix and a nearby resources\codex.exe. It runs that CLI without verifying the package identity or signature. Use trusted installations, a folder other users cannot modify and a standard user account.
 

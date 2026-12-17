@@ -18,8 +18,23 @@ abstract class CardPopup : Popup {
         return new DropShadowEffect{Color=Colors.Black,BlurRadius=blur,ShadowDepth=depth,Direction=270,Opacity=opacity};
     }
     public Border Shell(UIElement contents){
-        return new Border{Background=Paint("FFFFFF","262729"),BorderBrush=Paint("E5E7EA","424345"),BorderThickness=new Thickness(1),
-            CornerRadius=new CornerRadius(15),Margin=new Thickness(14),Effect=Shadow(14,3,dark?.32:.13),Child=contents};
+        return new ContinuousBorder(18){Background=Paint("FFFFFF","262729"),BorderBrush=Paint("E5E7EA","424345"),BorderThickness=new Thickness(1),
+            Margin=new Thickness(14),Effect=Shadow(14,3,dark?.32:.13),Child=contents};
+    }
+    DoubleAnimation fade;
+    public void FadeOut(Action done){
+        if(!SystemParameters.ClientAreaAnimation){done();return;}
+        var animation=new DoubleAnimation(Child.Opacity,0,TimeSpan.FromMilliseconds(160)){
+            EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut}
+        };
+        fade=animation;
+        animation.Completed+=(s,e)=>{if(fade==animation)done();};
+        Child.BeginAnimation(UIElement.OpacityProperty,animation);
+    }
+    public void CancelFade(){
+        if(fade==null)return;
+        fade=null;
+        Child.BeginAnimation(UIElement.OpacityProperty,null);
     }
     protected CardPopup(bool night){
         dark=night;
@@ -31,7 +46,7 @@ abstract class CardPopup : Popup {
             var translate=new TranslateTransform();
             shell.RenderTransform=translate;
             var duration=TimeSpan.FromMilliseconds(145);
-            shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,duration));
+            shell.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
             translate.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(5,0,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
         };
     }
@@ -39,6 +54,21 @@ abstract class CardPopup : Popup {
 
 sealed class Flyout : CardPopup {
     readonly Action<string> choose;
+    bool closing;
+
+    // Several sources can request dismissal in the same frame. Run a selection once,
+    // after Closed has released the mouse hook and saved any live resize.
+    public void Dismiss(string selection=null){
+        if(!IsOpen || closing)return;
+        closing=true;
+        if(Child.IsMouseCaptureWithin)System.Windows.Input.Mouse.Capture(null);
+        Child.IsHitTestVisible=false;
+        FadeOut(()=>{
+            IsOpen=false;
+            if(selection!=null)choose(selection);
+        });
+    }
+
     public Flyout(bool night,bool row,bool hidden,bool maximized,int zoom,bool centered,bool atCorner,Action<int> resize,Action<string> select,bool dual=true):base(night){
         choose=select;
         var body=new StackPanel{Width=186,Margin=new Thickness(8)};
@@ -48,7 +78,7 @@ sealed class Flyout : CardPopup {
             var vertical=Entry("竖排","M5 2 H15 Q17 2 17 4 V7 Q17 8.5 15 8.5 H5 Q3 8.5 3 7 V4 Q3 2 5 2 Z M5 11.5 H15 Q17 11.5 17 13 V16 Q17 18 15 18 H5 Q3 18 3 16 V13 Q3 11.5 5 11.5 Z",true,!row);
             var horizontal=Entry("横排","M2 5 Q2 3 4 3 H7 Q8.5 3 8.5 5 V15 Q8.5 17 7 17 H4 Q2 17 2 15 Z M11.5 5 Q11.5 3 13 3 H16 Q18 3 18 5 V15 Q18 17 16 17 H13 Q11.5 17 11.5 15 Z",true,row);
             Grid.SetColumn(horizontal,1);segments.Children.Add(vertical);segments.Children.Add(horizontal);
-            body.Children.Add(new Border{Background=Paint("F1F3F5","191A1C"),CornerRadius=new CornerRadius(10),Child=segments,Margin=new Thickness(2,2,2,7)});
+            body.Children.Add(new ContinuousBorder(10){Background=Paint("F1F3F5","191A1C"),Child=segments,Margin=new Thickness(2,2,2,7)});
         }
         body.Children.Add(SizeControl(maximized,zoom,resize));
         body.Children.Add(new Border{Height=1,Background=Paint("EDEEF0","3A3C40"),Margin=new Thickness(9,0,9,5)});
@@ -60,8 +90,11 @@ sealed class Flyout : CardPopup {
         body.Children.Add(Entry("退出卡片","M10 2 V9 M5.6 4.5 A7.3 7.3 0 1 0 14.4 4.5"));
         Child=Shell(body);
         OutsideClick listener=null;
-        Closed+=(s,e)=>{if(listener!=null)listener.Dispose();};
-        Opened+=(s,e)=>{listener=new OutsideClick(this);};
+        // The non-activating popup does not receive focus or keyboard events.
+        var escape=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
+        escape.Tick+=(s,e)=>{if((Native.GetAsyncKeyState(27)&32768)!=0)Dismiss();};
+        Closed+=(s,e)=>{escape.Stop();if(listener!=null)listener.Dispose();};
+        Opened+=(s,e)=>{listener=new OutsideClick(this);escape.Start();};
     }
     FrameworkElement SizeControl(bool maximized,int initial,Action<int> apply){
         var section=new StackPanel{Margin=new Thickness(10,5,10,4)};
@@ -112,12 +145,12 @@ sealed class Flyout : CardPopup {
             content.Children.Add(check);
         }
         Brush normal=selected && segment?Paint("FFFFFF","3C4043"):Brushes.Transparent;
-        var border=new Border{CornerRadius=new CornerRadius(7),Background=normal,Child=content,Effect=selected && segment?Shadow(3,1,.12):null};
+        var border=new ContinuousBorder(7){Background=normal,Child=content,Effect=selected && segment?Shadow(3,1,.12):null};
         var button=new Button{Content=border,Height=segment?30:34,Template=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))}};
         AutomationProperties.SetName(button,name);
         button.MouseEnter+=(s,e)=>{if(!selected || !segment)border.Background=segment?Paint("E7EAED","2E3034"):hover;};
         button.MouseLeave+=(s,e)=>border.Background=normal;
-        button.Click+=(s,e)=>{IsOpen=false;choose(name);};
+        button.Click+=(s,e)=>Dismiss(name);
         return button;
     }
 }

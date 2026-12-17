@@ -20,6 +20,7 @@ sealed class Card:Window {
     readonly F.NotifyIcon tray=new F.NotifyIcon();
     readonly DispatcherTimer timer=new DispatcherTimer();
     DetailPopup tip;
+    readonly DispatcherTimer dismiss=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(200)};
     readonly DispatcherTimer hover=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(220)};
     IntPtr self,host;
     string exe;
@@ -77,13 +78,23 @@ sealed class Card:Window {
         badge.MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
         hover.Tick+=(s,e)=>{
             hover.Stop();
-            if(!badge.IsMouseOver || !IsVisible || drag || (menu!=null && menu.IsOpen))return;
+            if(tip!=null || !badge.IsMouseOver || !IsVisible || drag || (menu!=null && menu.IsOpen))return;
             tip=new DetailPopup(badge.Surface.R<145){PlacementTarget=this};
+            tip.Child.MouseEnter+=(sender,args)=>KeepDetails();
+            tip.Child.MouseLeave+=(sender,args)=>ScheduleDismiss();
             Details();
             tip.IsOpen=true;
         };
-        badge.MouseEnter+=(s,e)=>{badge.InvalidateVisual();hover.Start();};
-        badge.MouseLeave+=(s,e)=>{badge.InvalidateVisual();CloseDetails();};
+        dismiss.Tick+=(s,e)=>{
+            dismiss.Stop();
+            if(tip==null || badge.IsMouseOver || tip.Child.IsMouseOver)return;
+            var current=tip;
+            current.FadeOut(()=>{
+                if(tip==current && !badge.IsMouseOver && !current.Child.IsMouseOver)CloseDetails();
+            });
+        };
+        badge.MouseEnter+=(s,e)=>{badge.InvalidateVisual();KeepDetails();if(tip==null)hover.Start();};
+        badge.MouseLeave+=(s,e)=>{badge.InvalidateVisual();hover.Stop();ScheduleDismiss();};
         badge.MouseLeftButtonDown+=(s,e)=>{
             down=F.Cursor.Position;offsetX=down.X-bounds.L-pos.X;offsetY=down.Y-bounds.T-pos.Y;
             drag=badge.CaptureMouse();CloseDetails();
@@ -111,7 +122,7 @@ sealed class Card:Window {
     Flyout menu;
     IntPtr menuHost;
     void OpenMenu(bool fromTray){
-        if(menu!=null && menu.IsOpen){menu.IsOpen=false;return;}
+        if(menu!=null && menu.IsOpen){menu.Dismiss();return;}
         CloseDetails();
         menuHost=Native.GetForegroundWindow();
         bool editMaximized=maximized,changed=false;
@@ -131,9 +142,9 @@ sealed class Card:Window {
                 case "退出卡片":Quit();break;
             }
         },badge.Count==2);
+        menu.PlacementTarget=this;
         if(fromTray)menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         else{
-            menu.PlacementTarget=this;
             menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Left;
             menu.HorizontalOffset=-8;
             menu.Child.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
@@ -150,9 +161,22 @@ sealed class Card:Window {
         stable=0;revision++;scan=DateTime.MinValue;CloseDetails();
         if(IsVisible)Hide();
     }
+    // Separate windows share one dismissal timer. Re-entry cancels even a running fade.
+    void KeepDetails(){
+        dismiss.Stop();
+        if(tip!=null)tip.CancelFade();
+    }
+    void ScheduleDismiss(){
+        if(tip==null || badge.IsMouseOver || tip.Child.IsMouseOver)return;
+        dismiss.Stop();
+        dismiss.Start();
+    }
     void CloseDetails(){
         hover.Stop();
-        if(tip!=null){tip.IsOpen=false;tip=null;}
+        dismiss.Stop();
+        var previous=tip;
+        tip=null;
+        if(previous!=null)previous.IsOpen=false;
     }
     void Details(){
         if(tip!=null)tip.Render(badge.Data,badge.Stale,problem,last,plan.Active,DateTime.Now);
@@ -169,7 +193,7 @@ sealed class Card:Window {
             failures=0;problem="";tray.Text="Codex 剩余额度";
             int n=badge.Count;badge.Update(data);last=DateTime.Now;
             if(n!=badge.Count){
-                if(menu!=null && menu.IsOpen)menu.IsOpen=false;
+                if(menu!=null && menu.IsOpen)menu.Dismiss();
                 Reset();
             }
 
@@ -229,8 +253,8 @@ sealed class Card:Window {
     void Tick(){
         var now=DateTime.UtcNow;
         var fg=Native.GetForegroundWindow();
-        if(menu!=null && menu.IsOpen && (fg!=menuHost || (Native.GetAsyncKeyState(27)&32768)!=0))
-            menu.IsOpen=false;
+        if(menu!=null && menu.IsOpen && fg!=menuHost)
+            menu.Dismiss();
         if(tip!=null && (Native.GetAsyncKeyState(27)&32768)!=0)CloseDetails();
         bool relaunch=activated.WaitOne(0);
         if(relaunch)restartUntil=now.AddSeconds(25);
@@ -273,7 +297,7 @@ sealed class Card:Window {
         if(paused || Native.IsIconic(h) || !Native.GetWindowRect(h,out b))return;
         double dpi=Native.GetDpiForWindow(h)/96.0;
         if(maximized!=Native.IsZoomed(h)||h!=host||b.L!=bounds.L||b.T!=bounds.T||b.R!=bounds.R||b.B!=bounds.B||dpi!=scale){
-            if(menu!=null && menu.IsOpen && host!=IntPtr.Zero)menu.IsOpen=false;
+            if(menu!=null && menu.IsOpen && host!=IntPtr.Zero)menu.Dismiss();
             host=h;bounds=b;scale=dpi;maximized=Native.IsZoomed(h);Reset();
         }
         if(dpi<=0||drag)return;
@@ -340,7 +364,3 @@ sealed class Card:Window {
         finally{scanning=false;scan=requested!=Percent || startRevision!=revision ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(!IsVisible?950:stable<3?400:ClientWindow.RecentInput()?700:1800);}
     }
 }
-
-
-
-

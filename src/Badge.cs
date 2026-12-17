@@ -11,6 +11,7 @@ sealed class Badge : FrameworkElement {
     public int Count { get {return Data==null?0:Data.Length;} }
     public int W {get{return Data!=null && Horizontal && Count==2 ? 78 : 40;}}
     public int H {get{return Data==null?48:!Horizontal && Count==2 ? 142 : 72;}}
+    readonly ContinuousOutline outline=new ContinuousOutline(12);
     bool firstReading;
     double[] from={0,0};
     static readonly DependencyProperty ProgressProperty=DependencyProperty.Register("Progress",typeof(double),typeof(Badge),new FrameworkPropertyMetadata(1.0,FrameworkPropertyMetadataOptions.AffectsRender));
@@ -56,7 +57,7 @@ sealed class Badge : FrameworkElement {
     }
     protected override void OnRender(DrawingContext dc){
         bool dark=Surface.R<145;
-        dc.DrawRoundedRectangle(new SolidColorBrush(Surface),new Pen(Brush(dark?(IsMouseOver?"40FFFFFF":"20FFFFFF"):(IsMouseOver?"48526474":"23526474")),1),new Rect(.5,.5,W-1,H-1),10,10);
+        dc.DrawGeometry(new SolidColorBrush(Surface),new Pen(Brush(dark?(IsMouseOver?"40FFFFFF":"20FFFFFF"):(IsMouseOver?"48526474":"23526474")),1),outline.For(new Rect(.5,.5,W-1,H-1)));
         if(Data==null){
             // A failed first read gets a compact retry indicator, never a pair of empty rings.
             var pen=new Pen(Brush(dark?"FFB467":"B56019"),1.65){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};

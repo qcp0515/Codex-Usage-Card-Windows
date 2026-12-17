@@ -11,14 +11,17 @@ sealed class OutsideClick : IDisposable {
     [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
     [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string module);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point point);
     readonly MouseProc proc;
     readonly Flyout popup;
-    readonly IntPtr hwnd;
+    readonly IntPtr hwnd,owner;
     IntPtr hook;
 
     public OutsideClick(Flyout p){
         popup=p;
         hwnd=((HwndSource)PresentationSource.FromVisual(p.Child)).Handle;
+        var source=p.PlacementTarget==null?null:PresentationSource.FromVisual(p.PlacementTarget) as HwndSource;
+        if(source!=null)owner=source.Handle;
         proc=Observe;
         hook=SetWindowsHookEx(14,proc,GetModuleHandle(null),0);
         if(hook==IntPtr.Zero)popup.StaysOpen=false;
@@ -30,8 +33,11 @@ sealed class OutsideClick : IDisposable {
             if(Native.GetWindowRect(hwnd,out r)){
                 int x=Marshal.ReadInt32(data),y=Marshal.ReadInt32(data,4);
                 int margin=(int)(Native.GetDpiForWindow(hwnd)*14/96);
-                if(x<r.L+margin || x>=r.R-margin || y<r.T+margin || y>=r.B-margin)
-                    popup.Dispatcher.BeginInvoke(new Action(()=>popup.IsOpen=false));
+                // The badge toggles on right-button release. Closing on press as well
+                // would reopen the menu after a long press or with animation disabled.
+                bool toggle=m==0x204 && owner!=IntPtr.Zero && WindowFromPoint(new System.Drawing.Point(x,y))==owner;
+                if(!toggle && (x<r.L+margin || x>=r.R-margin || y<r.T+margin || y>=r.B-margin))
+                    popup.Dispatcher.BeginInvoke(new Action(()=>popup.Dismiss()));
             }
         }
         return CallNextHookEx(hook,code,message,data);

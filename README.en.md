@@ -12,7 +12,7 @@ This unofficial C# and WPF utility uses a separate overlay. It does not patch th
 
 ## Hover details
 
-Hover over the card to see the percentage left, local reset time and countdown for each limit. The top right shows activity and refresh frequency. The bottom shows the last successful update. If a query fails, the panel explains the problem and flags stale readings.
+Move the pointer between the card and the details panel to keep it open. The panel closes when you leave both. It shows the percentage left, local reset time and countdown for each limit. The top right shows activity and refresh frequency. The bottom shows the last successful update. If a query fails, the panel explains the problem and flags stale readings.
 
 ![Two limits in light mode and a weekly limit in dark mode with reset times, countdowns and refresh status](docs/images/hover.png)
 
@@ -24,7 +24,7 @@ When the account reports only a weekly limit, the card shows one weekly ring and
 
 ## Requirements
 
-- Windows 11 x64 with .NET Framework 4.8 or later. Local testing covered Windows 11 x64 and desktop package version `26.1212.2500.0` on one machine.
+- Windows 11 x64 with .NET Framework 4.8 or later. Local testing covered Windows 11 x64 and desktop package version `26.1212.5555.0` on one machine.
 - A signed-in Windows desktop package named `OpenAI.Codex` whose window belongs to `ChatGPT.exe`, with `resources\codex.exe` beside it. The Start menu entry may be labeled ChatGPT. A browser, a standalone CLI or a similarly named app alone will not work.
 - An account that returns usage limits through the bundled CLI. Other builds, installation channels, plans and multi-monitor configurations have not been exhaustively tested.
 
@@ -44,7 +44,7 @@ This release is unsigned. A matching hash checks file integrity, not publisher i
 
 ## Controls
 
-Right-click the card or its tray icon. Drag the card to position it manually. Click outside the menu to save your changes.
+Right-click the card or its tray icon. Drag the card to position it manually. Click outside the menu or press Esc to close it and save size changes.
 
 | Label | Action |
 | --- | --- |

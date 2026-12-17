@@ -18,7 +18,6 @@ sealed class DetailPopup : CardPopup {
     public DetailPopup(bool night):base(night){
         line=Paint("E8EBED","404246");warning=Paint("A35113","FFB474");
         Child=Shell(body);
-        IsHitTestVisible=false;
         Placement=PlacementMode.Left;
         HorizontalOffset=-8;
     }
@@ -70,8 +69,8 @@ sealed class DetailPopup : CardPopup {
         if(!string.IsNullOrEmpty(error)){
             string info=error+" · 自动重试中";
             if(shown!=null)info+="\n"+(stale?"数据已过期":"上次成功读取的额度");
-            body.Children.Add(new Border{Child=Text(info,warning,11.5),Background=Paint("FFF4E7","42342A"),
-                CornerRadius=new CornerRadius(7),Padding=new Thickness(9,6,9,6),Margin=new Thickness(0,10,0,0)});
+            body.Children.Add(new ContinuousBorder(7){Child=Text(info,warning,11.5),Background=Paint("FFF4E7","42342A"),
+                Padding=new Thickness(9,6,9,6),Margin=new Thickness(0,10,0,0)});
         }
         if(shown==null){
             if(string.IsNullOrEmpty(error))body.Children.Add(Text("正在读取额度…",muted,12));
