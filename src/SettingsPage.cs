@@ -5,7 +5,7 @@ using System.Text;
 using System.Globalization;
 
 // Desktop settings leave desktop-last-route-v1 pointing at the underlying chat.
-// Use only main-window navigation events to temporarily suppress the context UI.
+// Use only main-window navigation events to clear the context reading.
 internal sealed class SettingsPage {
     const string Sync=" info [electron-message-handler] IAB_LIFECYCLE received browser sidebar owner sync ";
     const string Field=" ownerRoutePath=";

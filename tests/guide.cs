@@ -4,6 +4,27 @@ using System.Windows.Controls;
 using System.Windows.Media;
 class GuideTest {
  static int visible;
+ static void CheckPlaceholder(Badge badge,bool dark){
+  badge.ShowContext=true;
+  badge.Surface=dark?Color.FromRgb(32,32,32):Colors.White;
+  badge.Context=null;
+  if(badge.H!=199 || Badge.UsedPercent(badge.Context)!=-1)throw new Exception("placeholder size");
+  var size=new Size(40,199);
+  badge.Measure(size);badge.Arrange(new Rect(size));badge.UpdateLayout();
+  var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(80,398,192,192,PixelFormats.Pbgra32);
+  bitmap.Render(badge);
+  byte[] px=new byte[80*398*4];
+  bitmap.CopyPixels(px,80*4,0);
+  int ring=0,dash=0;
+  for(int y=273;y<363;y++)for(int x=7;x<73;x++){
+   int i=(y*80+x)*4;
+   if(Math.Abs(px[i]-px[i+1])>3 || Math.Abs(px[i]-px[i+2])>3)throw new Exception("stale color");
+   if(Math.Abs(px[i]-badge.Surface.R)<25)continue;
+   if(y<339)ring++;else dash++;
+  }
+  if(ring<600 || dash<8)throw new Exception("missing gray ring or dash");
+  Console.WriteLine("PASS gray ring and dash, unchanged height");
+ }
  static void Check(DependencyObject node){
   var t=node as TextBlock;
   if(t!=null && (t.Text.Contains("建议")||t.Text.Contains("留意"))){
@@ -26,6 +47,7 @@ class GuideTest {
    foreach(bool dark in new[]{false,true}){
     var popup=new DetailPopup(dark){PlacementTarget=target};
     var badge=new Badge{Data=data};
+    CheckPlaceholder(badge,dark);
     foreach(bool show in new[]{true,false,true,false,true}){
      badge.ShowContext=show;
      if(badge.H!=(show?199:130))throw new Exception("unexpected card height");

@@ -57,3 +57,7 @@ The Windows event trigger responds to future matches. A past match cannot guaran
 在启用上下文时，程序从客户端应用包的 `LocalCache/Local/Codex/Logs` 目录中定位当前主进程日志。首次最多检查末尾 512 KiB，之后按新增内容读取，识别主窗口的 `ownerRoutePath`。页面状态不会改写“显示上下文”偏好。日志格式、窗口编号或安装渠道不同，可能导致页面识别失效，卡片此时可能沿用上一条对话的读数。
 
 With context enabled, the card locates the current main process log under the app package’s `LocalCache/Local/Codex/Logs`. It reads up to the last 512 KiB initially and checks appended entries for the main window’s `ownerRoutePath`. This leaves your context preference unchanged. Different log formats, window IDs or installation channels can prevent detection, so the previous conversation’s reading may remain visible.
+
+从头像菜单直接打开个人资料时，卡片会通过 Windows UI 自动化检查客户端标题栏中的“编辑个人资料”和“分享个人资料”按钮。只展开头像菜单不会清空读数。检测到设置或个人资料后，上下文显示灰环和横杠。其他语言、不同的窗口结构或独立弹窗可能影响识别。
+
+For direct profile navigation, Windows UI Automation checks for both Edit profile and Share profile in the client header. Opening the avatar menu alone keeps the current reading. On recognized settings and profile pages the context ring is gray and shows a dash. Button names in Simplified Chinese and English are supported. Other languages, separate dialogs or layout changes may prevent detection.

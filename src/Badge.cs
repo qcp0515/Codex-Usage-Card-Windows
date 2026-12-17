@@ -102,8 +102,9 @@ sealed class Badge : FrameworkElement {
             bool muted=context?value<0:Stale;
             double remaining=context?100-value:firstReading?value:v;
             var arcColor=muted?Colors.Gray:Ring(remaining,dark);
-            var track=Mix(Surface,arcColor,dark?.17:.26);
+            var track=value<0?(dark?Color.FromRgb(104,104,104):Color.FromRgb(190,190,190)):Mix(Surface,arcColor,dark?.17:.26);
             var ink=dark?Color.FromRgb(245,247,245):Color.FromRgb(37,49,58);
+            if(value<0)ink=dark?Color.FromRgb(180,180,180):Color.FromRgb(122,122,122);
             if(!muted)ink=Mix(ink,dark?Color.FromRgb(255,145,137):Color.FromRgb(191,39,39),(20-remaining)/12.0);
             const double r=12.85;
             dc.DrawEllipse(null,new Pen(new SolidColorBrush(track),3.6),center,r,r);

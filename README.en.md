@@ -10,7 +10,7 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
-**v1.1.3** When the card detects Settings or Profile in the main window, it hides conversation context on the card and in the hover panel. Account quotas stay visible. Context returns when you go back to the chat.
+**v1.1.4** In Settings and Profile, quota rings stay visible and the context ring turns gray with a dash. This also works when you open Profile from the avatar menu. Returning to a chat restores context usage and warning dots.
 
 **v1.1.2** The context ring now updates as soon as the client writes the first complete usage record for a new local chat. You no longer need to switch away and back.
 
@@ -113,7 +113,7 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 - Quota requests use the bundled CLI’s `app-server --stdio` and `account/rateLimits/read`. This needs network access and uses the CLI’s login environment. You do not need to paste an API key. If you use multiple accounts, check which one the CLI uses.
 - The app reads bytes from recent local JSONL session files under `CODEX_HOME\sessions` or `.codex\sessions` in your profile. It checks line prefixes for task events and turn IDs. The files can contain conversations. The card does not copy or upload the logs.
 - With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops these checks and leaves task monitoring active.
-- With context enabled, the card also checks the desktop client’s main process logs locally for navigation events. It does not save or upload the logs. Separate dialogs and menus without navigation events may go undetected.
+- With context enabled, the card reads local navigation events and uses Windows UI Automation to identify the profile header buttons. It does not save or upload these logs or UI details.
 - The app examines window pixels in memory to find space. It does not save screenshots. While the menu is open, a temporary mouse hook detects outside clicks without logging them. Layout preferences go to `layout.json` beside the EXE. The optional startup scripts inspect local packages, events and tasks. See [compatibility notes](docs/compatibility.md).
 
 ## Troubleshooting

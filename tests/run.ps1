@@ -12,11 +12,11 @@ try {
         if($LASTEXITCODE){throw "Test failed $case"}
     }
     $fx=Split-Path -Parent $csc
-    & $csc /nologo /unsafe /platform:x64 /main:GuideTest /codepage:65001 /out:work\dynamic\guide.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\PresentationFramework.dll" /r:System.Xaml.dll src\*.cs tests\guide.cs
+    & $csc /nologo /unsafe /platform:x64 /main:GuideTest /codepage:65001 /out:work\dynamic\guide.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" /r:System.Xaml.dll src\*.cs tests\guide.cs
     if($LASTEXITCODE){throw 'Build failed guide'}
     & (Join-Path $PWD.Path 'work\dynamic\guide.exe')
     if($LASTEXITCODE){throw 'Test failed guide'}
-    & $csc /nologo /unsafe /platform:x64 /main:PlacementTest /codepage:65001 /out:work\dynamic\placement.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\PresentationFramework.dll" /r:System.Xaml.dll src\*.cs tests\placement.cs
+    & $csc /nologo /unsafe /platform:x64 /main:PlacementTest /codepage:65001 /out:work\dynamic\placement.exe /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$fx\WPF\WindowsBase.dll" "/r:$fx\WPF\PresentationCore.dll" "/r:$fx\WPF\PresentationFramework.dll" "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" /r:System.Xaml.dll src\*.cs tests\placement.cs
     if($LASTEXITCODE){throw 'Build failed placement'}
     & (Join-Path $PWD.Path 'work\dynamic\placement.exe')
     if($LASTEXITCODE){throw 'Test failed placement'}
