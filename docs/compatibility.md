@@ -54,10 +54,20 @@ The Windows event trigger responds to future matches. A past match cannot guaran
 
 ## 设置与个人资料页 / Settings and Profile
 
-在启用上下文时，程序从客户端应用包的 `LocalCache/Local/Codex/Logs` 目录中定位当前主进程日志。首次最多检查末尾 512 KiB，之后按新增内容读取，识别主窗口的 `ownerRoutePath`。页面状态不会改写“显示上下文”偏好。日志格式、窗口编号或安装渠道不同，可能导致页面识别失效，卡片此时可能沿用上一条对话的读数。
+程序从客户端应用包的 `LocalCache/Local/Codex/Logs` 目录中定位当前主进程日志。首次最多检查末尾 512 KiB，之后按新增内容读取，识别主窗口的 `ownerRoutePath`。页面状态不会改写“显示上下文”偏好。日志格式、窗口编号或安装渠道不同，可能导致页面识别失效，卡片此时可能沿用上一条对话的读数。
 
-With context enabled, the card locates the current main process log under the app package’s `LocalCache/Local/Codex/Logs`. It reads up to the last 512 KiB initially and checks appended entries for the main window’s `ownerRoutePath`. This leaves your context preference unchanged. Different log formats, window IDs or installation channels can prevent detection, so the previous conversation’s reading may remain visible.
+The card locates the current main process log under the app package’s `LocalCache/Local/Codex/Logs`. It reads up to the last 512 KiB initially and checks appended entries for the main window’s `ownerRoutePath`. This leaves your context preference unchanged. Different log formats, window IDs or installation channels can prevent detection, so the previous conversation’s reading may remain visible.
 
 从头像菜单直接打开个人资料时，卡片会通过 Windows UI 自动化检查客户端标题栏中的“编辑个人资料”和“分享个人资料”按钮。只展开头像菜单不会清空读数。检测到设置或个人资料后，上下文显示灰环和横杠。其他语言、不同的窗口结构或独立弹窗可能影响识别。
 
 For direct profile navigation, Windows UI Automation checks for both Edit profile and Share profile in the client header. Opening the avatar menu alone keeps the current reading. On recognized settings and profile pages the context ring is gray and shows a dash. Button names in Simplified Chinese and English are supported. Other languages, separate dialogs or layout changes may prevent detection.
+
+## 侧聊与共享额度 / Side chats and shared quota
+
+在 OpenAI.Codex 26.1215.2850.0 上，卡片通过当前本地对话的 `thread-tab-routes-v1` 记录核对右侧面板是否展开、活动标签和类型。侧聊和新建标签页会触发隐藏。关闭上下文圆环不影响这项判断。卡片不会把上下文切换到侧聊。
+
+Chat 高级推理的检测依赖本地客户端日志中的 `local-chatgpt` 会话准备和结束事件。每个会话独立计数，结束事件缺失时这条记录最多保留两小时。日志延迟、截断、格式改变或其他设备上的活动都可能导致识别不全。刷新间隔取决于本机识别到的任务，额度读数来自 CLI。
+
+On OpenAI.Codex 26.1215.2850.0, the card checks the current local thread’s `thread-tab-routes-v1` record for the panel state and active tab type. A side chat or a new tab page hides the card even with the context ring disabled. Context stays tied to the main conversation.
+
+The card tracks Thinking sessions independently using local `local-chatgpt` start and end events. An unmatched start expires after two hours. Delayed or truncated logs, format changes and activity on other devices can lead to missed tasks. Local activity determines the polling interval. The CLI supplies the actual quota readings.

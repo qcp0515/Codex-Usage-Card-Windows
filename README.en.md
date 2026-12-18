@@ -10,6 +10,12 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
+**v1.2.0**
+
+- The card hides in place when you open a side chat and looks for free space again when you close it. This works in both restored and maximized windows.
+- Codex, side chats and ChatGPT Thinking share one quota check about every 10 seconds while any detected task is running, even in the background.
+- The card checks again about 5 and 15 seconds after the last task finishes or stops. A new task cancels pending follow-ups.
+
 **v1.1.4** In Settings and Profile, quota rings stay visible and the context ring turns gray with a dash. This also works when you open Profile from the avatar menu. Returning to a chat restores context usage and warning dots.
 
 **v1.1.2** The context ring now updates as soon as the client writes the first complete usage record for a new local chat. You no longer need to switch away and back.
@@ -76,6 +82,8 @@ Right-click the card or its tray icon. Drag the card to position it manually. Cl
 
 ![Weekly quota ring colors at different remaining percentages](docs/images/colors.png)
 
+Opening a side chat or the new tab page in the right panel hides the card while monitoring and quota checks continue. Closing the panel or selecting another type of tab restores normal placement.
+
 When space is tight, the card can show only the quota rings and keep context in the hover panel. If even the quota rings do not fit, the card hides. It also hides when the client is minimized or another foreground window is maximized or full-screen on the same monitor. Smaller foreground windows can cover the card.
 
 ## Automatic startup
@@ -108,12 +116,12 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 
 ## Refresh and privacy
 
-- The card requests an update on startup and when activity begins. It targets 10 seconds while tasks run, even in the background. Concurrent tasks share a query process. About five seconds after the last one ends or is interrupted, the card checks again and releases that process.
+- The card requests an update on startup and when activity begins. It targets 10 seconds while tasks run, even in the background. Concurrent tasks share a query process. The card checks again about 5 and 15 seconds after the last task ends or stops, then releases the process. New activity cancels pending follow-ups. Instant text chats alone do not trigger faster polling.
 - Idle checks run about every 60 seconds and pause while minimized. If monitoring fails, the usual fallback is 30 seconds. Slow requests and retries can extend these intervals.
 - Quota requests use the bundled CLI’s `app-server --stdio` and `account/rateLimits/read`. This needs network access and uses the CLI’s login environment. You do not need to paste an API key. If you use multiple accounts, check which one the CLI uses.
 - The app reads bytes from recent local JSONL session files under `CODEX_HOME\sessions` or `.codex\sessions` in your profile. It checks line prefixes for task events and turn IDs. The files can contain conversations. The card does not copy or upload the logs.
-- With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops these checks and leaves task monitoring active.
-- With context enabled, the card reads local navigation events and uses Windows UI Automation to identify the profile header buttons. It does not save or upload these logs or UI details.
+- With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops token reads. The card still checks the selected page and active right panel tab to decide when to hide.
+- The card reads navigation and Thinking activity events from the desktop client log. With context enabled, it also uses Windows UI Automation to identify the profile header buttons. It does not save or upload these logs or UI details.
 - The app examines window pixels in memory to find space. It does not save screenshots. While the menu is open, a temporary mouse hook detects outside clicks without logging them. Layout preferences go to `layout.json` beside the EXE. The optional startup scripts inspect local packages, events and tasks. See [compatibility notes](docs/compatibility.md).
 
 ## Troubleshooting

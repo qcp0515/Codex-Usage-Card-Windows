@@ -40,6 +40,21 @@ static class ContextRouteTests {
             Expect(reader,null,"rollout pending");
             File.WriteAllText(first,"");File.WriteAllText(second,"");
             Expect(reader,first,"A");
+            Action<bool,string,string> panel=(open,active,kind)=>{
+                Exec(settings,"DELETE FROM settings WHERE key LIKE 'thread-tab-routes-v1:%'");
+                string tabs=@"{""topology"":{""right"":{""open"":"+ (open?"true":"false") +@", ""activeTabId"":"""+active+@"""}},""routes"":[{""tabId"":""1"",""kind"":"""+kind+@"""},{""tabId"":""2"",""kind"":""browser""}]}";
+                Exec(settings,"INSERT INTO settings VALUES('a','thread-tab-routes-v1:"+a+"','"+tabs+"')");
+            };
+            panel(true,"1","local-side-chat");
+            if(reader.SideChat(reader.CurrentId())!=true || reader.SideChat(b)!=false)throw new Exception("side");
+            panel(true,"2","local-side-chat");
+            if(reader.SideChat(a)!=false)throw new Exception("browser");
+            panel(false,"1","local-side-chat");
+            if(reader.SideChat(a)!=false)throw new Exception("closed");
+            panel(true,"1","workspace-new-tab");
+            if(reader.SideChat(a)!=true)throw new Exception("empty");
+            Exec(settings,"DELETE FROM settings WHERE key LIKE 'thread-tab-routes-v1:%'");
+            Console.WriteLine("PASS side chat, other tab, closed panel and blank tab");
             // Stay on the new chat from creation through the first usage event.
             Action<string> direct=route=>Exec(settings,"UPDATE settings SET value='\""+route+"\"'");
             direct("/local/client-new-thread:"+b);

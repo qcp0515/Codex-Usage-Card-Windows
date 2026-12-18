@@ -17,7 +17,30 @@ internal sealed class ContextRoute {
         settings=Encoding.UTF8.GetBytes(Path.Combine(home,".codex-global-state.sqlite")+"\0");
         threads=Encoding.UTF8.GetBytes(Path.Combine(home,"state_5.sqlite")+"\0");
     }
-    public string CurrentPath(){
+    sealed class Panel {public bool open {get;set;} public string activeTabId {get;set;}}
+    sealed class Layout {public Panel right {get;set;}}
+    sealed class Tab {public string kind {get;set;} public string tabId {get;set;}}
+    sealed class Tabs {public Layout topology {get;set;} public Tab[] routes {get;set;}}
+
+    internal bool? SideChat(string id){
+        Guid key;
+        if(!Guid.TryParseExact(id,"D",out key))return false;
+        try{
+            string raw=Single(settings,"SELECT CASE count(*) WHEN 0 THEN '{}' WHEN 1 THEN value END FROM settings WHERE key='thread-tab-routes-v1:"+key+"'");
+            if(raw==null)return null;
+            if(raw.IndexOf("local-side-chat",StringComparison.Ordinal)<0 &&
+               raw.IndexOf("workspace-new-tab",StringComparison.Ordinal)<0)return false;
+            var data=json.Deserialize<Tabs>(raw);
+            if(data==null || data.topology==null || data.routes==null)return false;
+            var panel=data.topology.right;
+            if(panel==null || !panel.open || string.IsNullOrEmpty(panel.activeTabId))return false;
+            foreach(var tab in data.routes)
+                if(tab!=null && tab.tabId==panel.activeTabId)
+                    return tab.kind=="local-side-chat" || tab.kind=="workspace-new-tab";
+            return false;
+        }catch(Exception){return null;}
+    }
+    internal string CurrentId(){
         try{
             // No way to disambiguate routes belonging to different accounts. Fail closed.
             string raw=Single(settings,"SELECT value FROM settings WHERE key='desktop-last-route-v1' LIMIT 2");
@@ -34,7 +57,14 @@ internal sealed class ContextRoute {
                !route.StartsWith(prefix,StringComparison.Ordinal))return null;
             Guid guid;
             if(!Guid.TryParseExact(route.Substring(prefix.Length),"D",out guid))return null;
-            string id=guid.ToString("D");
+            return guid.ToString("D");
+        }catch(Exception){return null;}
+    }
+    public string CurrentPath(){return PathFor(CurrentId());}
+    internal string PathFor(string id){
+        try{
+            Guid parsed;
+            if(!Guid.TryParseExact(id,"D",out parsed))return null;
             if(id==cachedId && File.Exists(cachedPath))return cachedPath;
             // Only canonical GUID text can enter this query.
             string path=Single(threads,"SELECT rollout_path FROM threads WHERE id='"+id+"' LIMIT 2");

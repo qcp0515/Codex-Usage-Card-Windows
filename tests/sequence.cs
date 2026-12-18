@@ -11,7 +11,7 @@ class Sequence{
  File.WriteAllText(a,E("task_started","A"));int phase=0,hits=0,pid=0;double start=0,finished=0;
  using(var m=new TurnMonitor(dir)){
  var clock=Stopwatch.StartNew();
- while(clock.Elapsed.TotalSeconds<23){
+ while(clock.Elapsed.TotalSeconds<33){
  var now=DateTime.UtcNow;double t=clock.Elapsed.TotalSeconds;
  if(t>2 && phase==0){File.WriteAllText(b,E("task_started","B"));phase++;}
  if(t>5 && phase==1){File.AppendAllText(a,E("turn_aborted","A"));phase++;}
@@ -26,8 +26,9 @@ class Sequence{
  pid=proc.Id;Console.WriteLine("{0:F1}s query {1} pid {2}",t,hits,pid);
  if(hits==1)start=t;
  if(hits==2 && Math.Abs(t-start-10)>1.5)return 3;
- if(hits==3){
- if(p.KeepSession||finished==0||t-finished<4.99||t-finished>6.5)return 4;
+ if(hits==3 && (!p.KeepSession||finished==0||t-finished<4.99||t-finished>6.5))return 4;
+ if(hits==4){
+ if(p.KeepSession||finished==0||t-finished<14.99||t-finished>16.5)return 6;
  var check=Process.GetProcessById(pid);s.Dispose();Console.WriteLine("released="+check.WaitForExit(2600));return check.HasExited?0:5;
  }
  }

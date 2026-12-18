@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using System.IO;
@@ -39,10 +40,47 @@ sealed class Card:Window {
         session.Dispose();session=null;
     }
     readonly ContextReader contextReader=new ContextReader();
-    ContextRoute route;
+    ContextRoute route,placementRoute;
+    bool fadingOut;
+    DoubleAnimation opacityAnimation;
+    void FadeCard(bool show){
+        if(IsVisible && show!=fadingOut)return;
+        if(!show && !IsVisible)return;
+        fadingOut=!show;
+        badge.IsHitTestVisible=show;
+        double from=IsVisible?badge.Opacity:0;
+        double target=show?1:0;
+        opacityAnimation=null;
+        badge.BeginAnimation(UIElement.OpacityProperty,null);
+        badge.Opacity=target;
+        if(!SystemParameters.ClientAreaAnimation || Math.Abs(target-from)<.001){
+            if(show){if(!IsVisible)Show();}else Hide();
+            return;
+        }
+        var animation=new DoubleAnimation(from,target,TimeSpan.FromMilliseconds(show?145:160)){
+            EasingFunction=new QuadraticEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseInOut},
+            FillBehavior=FillBehavior.Stop
+        };
+        opacityAnimation=animation;
+        animation.Completed+=(s,e)=>{
+            if(opacityAnimation!=animation)return;
+            opacityAnimation=null;
+            badge.BeginAnimation(UIElement.OpacityProperty,null);
+            if(!show)Hide();
+        };
+        badge.BeginAnimation(UIElement.OpacityProperty,animation);
+        if(show && !IsVisible)Show();
+    }
+    void SetSideChat(bool open){
+        if(sideChat==open)return;
+        sideChat=open;
+        if(menu!=null && menu.IsOpen)menu.Dismiss();
+        Reset();
+    }
     readonly SettingsPage settingsPage=new SettingsPage();
     readonly ProfilePage profilePage=new ProfilePage();
-    bool readingContext;
+    bool readingContext,sideChat,panelKnown;
+    int chatCount;
     int contextEpoch;
     DateTime nextContext;
     void ClearContext(){
@@ -53,17 +91,25 @@ sealed class Card:Window {
     }
     // One worker at a time. Recheck the route after reading a different or
     // growing log so a background conversation cannot win a switch race.
-    async void ReadContext(){
+    async void ReadContext(bool visible){
         readingContext=true;
         int epoch=contextEpoch,client=pid;
         IntPtr window=host;
         var previous=badge.Context;
+        bool show=prefs.ShowContext;
+        bool side=sideChat;
+        int active=chatCount;
         try{
             var value=await Task.Run(()=>{
                 try{
-                    // Non-chat pages clear the reading without changing the ring count.
-                    if(settingsPage.Check(client) || profilePage.Check(window,ClientWindow.RecentInput()))return null;
-                    string path=route.CurrentPath();
+                    // Track Chat even when the overlay is hidden or the context ring is off.
+                    bool settings=settingsPage.Check(client);
+                    active=settingsPage.ChatCount;
+                    if(!visible)return null;
+                    string id=settings?null:route.CurrentId();
+                    side=!settings && (route.SideChat(id) ?? side);
+                    if(side || !show || settings || profilePage.Check(window,ClientWindow.RecentInput()))return null;
+                    string path=route.PathFor(id);
                     if(path==null)return null;
                     var reading=contextReader.Read(path);
                     if(reading==previous || reading==null || route.CurrentPath()==path)return reading;
@@ -71,6 +117,11 @@ sealed class Card:Window {
                 return null;
             });
             if(contextEpoch!=epoch || pid!=client || window!=host)return;
+            chatCount=active;
+            if(!visible)return;
+            panelKnown=true;
+            SetSideChat(side);
+            if(side)return;
             var old=badge.Context;
             if(old==value || (old!=null && value!=null && old.Used==value.Used && old.Window==value.Window))return;
             badge.Context=value;
@@ -82,7 +133,7 @@ sealed class Card:Window {
         ClearContext();
         Release();
         if(turns!=null){turns.Dispose();turns=null;}
-        plan=new PollPlan();
+        plan=new PollPlan();chatCount=0;sideChat=panelKnown=false;
     }
     Native.Box bounds;
     double scale;
@@ -119,7 +170,7 @@ sealed class Card:Window {
         badge.MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
         hover.Tick+=(s,e)=>{
             hover.Stop();
-            if(tip!=null || !badge.IsMouseOver || !IsVisible || drag || (menu!=null && menu.IsOpen))return;
+            if(tip!=null || !badge.IsMouseOver || !IsVisible || fadingOut || drag || (menu!=null && menu.IsOpen))return;
             tip=new DetailPopup(badge.Surface.R<145){PlacementTarget=this};
             tip.Child.MouseEnter+=(sender,args)=>KeepDetails();
             tip.Child.MouseLeave+=(sender,args)=>ScheduleDismiss();
@@ -200,7 +251,8 @@ sealed class Card:Window {
     }
     void Reset(){
         stable=0;revision++;scan=DateTime.MinValue;CloseDetails();
-        if(IsVisible)Hide();
+        if(drag){drag=false;badge.ReleaseMouseCapture();}
+        FadeCard(false);
     }
     // Separate windows share one dismissal timer. Re-entry cancels even a running fade.
     void KeepDetails(){
@@ -331,7 +383,7 @@ sealed class Card:Window {
         }
         if(changedForeground && fg==host){
             nextCheck=DateTime.MinValue;
-            if(!IsVisible)Reset();
+            if(!IsVisible || fadingOut)Reset();
             else scan=DateTime.MinValue;
         }
         // Quota belongs to the account. Visibility only controls painting and layout checks.
@@ -341,9 +393,14 @@ sealed class Card:Window {
                 string home=Environment.GetEnvironmentVariable("CODEX_HOME");
                 if(string.IsNullOrWhiteSpace(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
                 turns=new TurnMonitor(Path.Combine(home,"sessions"));
-                if(route==null)route=new ContextRoute(home);
+                if(route==null){
+                    route=new ContextRoute(home);
+                    placementRoute=new ContextRoute(home);
+                }
             }
             int count=turns.Count;
+            if(count>=0)count+=chatCount;
+            else if(count==-1 && chatCount>0)count=chatCount;
             if(count!=-2 && count!=plan.Active){plan.Observe(count,now);Details();}
             if(!busy && !plan.KeepSession)Release();
             if(count!=-2 && !busy && plan.Due(now,Native.IsIconic(host)))Refresh();
@@ -351,7 +408,15 @@ sealed class Card:Window {
         var h=host;
         Native.Box b;
         bool hide=paused || Native.IsIconic(h) || ClientWindow.Cloaked(h) || ClientWindow.Covered(h,fg);
-        if(hide!=suppressed){suppressed=hide;ClearContext();Reset();}
+        if(hide!=suppressed){
+            suppressed=hide;panelKnown=false;
+            contextEpoch++;nextContext=DateTime.MinValue;
+            Reset();
+        }
+        if(!paused && ready && !readingContext && now>=nextContext){
+            nextContext=now.AddMilliseconds(hide?1000:500);
+            ReadContext(!hide);
+        }
         if(paused || Native.IsIconic(h) || !Native.GetWindowRect(h,out b))return;
         double dpi=Native.GetDpiForWindow(h)/96.0;
         if(maximized!=Native.IsZoomed(h)||h!=host||b.L!=bounds.L||b.T!=bounds.T||b.R!=bounds.R||b.B!=bounds.B||dpi!=scale){
@@ -364,19 +429,17 @@ sealed class Card:Window {
             if(!checking && now>=nextCheck)CheckInterface(h,b.R-b.L,b.B-b.T,dpi);
             return;
         }
-        if(hide || (badge.Data==null && failures==0))return;
-        if(prefs.ShowContext && !readingContext && now>=nextContext){
-            nextContext=now.AddMilliseconds(500);
-            ReadContext();
-        }
-        if(IsVisible)ClientWindow.Stack(self,host);
+        if(hide || !panelKnown || sideChat || (badge.Data==null && failures==0))return;
+        if(IsVisible && !fadingOut)ClientWindow.Stack(self,host);
         if(!scanning && DateTime.UtcNow>=scan)CheckSpace();
     }
+    int lastPlacedPercent;
     void Place(){
+        lastPlacedPercent=Percent;
         badge.LayoutTransform=new System.Windows.Media.ScaleTransform(Zoom,Zoom);
         Width=badge.W*Zoom;Height=badge.H*Zoom;
         Native.SetWindowPos(self,IntPtr.Zero,bounds.L+pos.X,bounds.T+pos.Y,pos.Width,pos.Height,0x14);
-        if(!IsVisible)Show();
+        FadeCard(true);
         ClientWindow.Stack(self,host);
     }
     internal static IEnumerable<int> CenterPositions(int height,int cardHeight,double dpi){
@@ -392,6 +455,7 @@ sealed class Card:Window {
         }
     }
     async void CheckSpace(){
+        if(sideChat || !panelKnown || placementRoute==null)return;
         scanning=true;
         int requested=Percent,startRevision=revision;
         try{
@@ -422,9 +486,25 @@ sealed class Card:Window {
             if(requested!=Percent)return;
             if(found==null){if(IsVisible)Reset();return;}
 
-            badge.ShowContext=found.Item1<fullCount;
             var next=choices[found.Item1];next.Inflate(-pad,-pad);
-            bool move=!IsVisible || next!=pos;
+            bool move=!IsVisible || fadingOut || next!=pos;
+            if(move){
+                // Chromium may paint the panel before it commits the selected tab.
+                // Keep the old geometry until the panel has been checked again.
+                if(IsVisible && !fadingOut && requested==lastPlacedPercent && ClientWindow.RecentInput())
+                    await Task.Delay(140);
+                if(startRevision!=revision || sideChat || suppressed || drag || host!=h || requested!=Percent)return;
+                var reader=placementRoute;
+                bool? panel=await Task.Run(()=>reader.SideChat(reader.CurrentId()));
+                if(startRevision!=revision || sideChat || suppressed || drag || host!=h || requested!=Percent)return;
+                if(panel==null){stable=0;return;}
+                if(panel==true){
+                    contextEpoch++;
+                    SetSideChat(true);
+                    return;
+                }
+            }
+            badge.ShowContext=found.Item1<fullCount;
             stable=move?0:Math.Min(5,stable+1);
             pos=next;
             var c=found.Item2;
@@ -433,7 +513,7 @@ sealed class Card:Window {
             if(move){CloseDetails();Place();}
             if(tip!=null && tip.Night!=(surface.R<145)){CloseDetails();if(badge.IsMouseOver)hover.Start();}
             Details();
-        }catch{if(IsVisible)Reset();}
+        }catch{if(startRevision==revision && IsVisible)Reset();}
         finally{scanning=false;scan=requested!=Percent || startRevision!=revision ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(!IsVisible?950:stable<3?400:ClientWindow.RecentInput()?700:1800);}
     }
 }
