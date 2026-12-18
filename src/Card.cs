@@ -71,15 +71,15 @@ sealed class Card:Window {
         badge.BeginAnimation(UIElement.OpacityProperty,animation);
         if(show && !IsVisible)Show();
     }
-    void SetSideChat(bool open){
-        if(sideChat==open)return;
-        sideChat=open;
+    void SetRightPanel(bool open){
+        if(rightPanelOpen==open)return;
+        rightPanelOpen=open;
         if(menu!=null && menu.IsOpen)menu.Dismiss();
         Reset();
     }
     readonly SettingsPage settingsPage=new SettingsPage();
     readonly ProfilePage profilePage=new ProfilePage();
-    bool readingContext,sideChat,panelKnown;
+    bool readingContext,rightPanelOpen,panelKnown;
     int chatCount;
     int contextEpoch;
     DateTime nextContext;
@@ -97,7 +97,7 @@ sealed class Card:Window {
         IntPtr window=host;
         var previous=badge.Context;
         bool show=prefs.ShowContext;
-        bool side=sideChat;
+        bool side=rightPanelOpen;
         int active=chatCount;
         try{
             var value=await Task.Run(()=>{
@@ -107,7 +107,7 @@ sealed class Card:Window {
                     active=settingsPage.ChatCount;
                     if(!visible)return null;
                     string id=settings?null:route.CurrentId();
-                    side=!settings && (route.SideChat(id) ?? side);
+                    side=!settings && (route.RightPanelOpen(id) ?? side);
                     if(side || !show || settings || profilePage.Check(window,ClientWindow.RecentInput()))return null;
                     string path=route.PathFor(id);
                     if(path==null)return null;
@@ -120,7 +120,7 @@ sealed class Card:Window {
             chatCount=active;
             if(!visible)return;
             panelKnown=true;
-            SetSideChat(side);
+            SetRightPanel(side);
             if(side)return;
             var old=badge.Context;
             if(old==value || (old!=null && value!=null && old.Used==value.Used && old.Window==value.Window))return;
@@ -133,7 +133,7 @@ sealed class Card:Window {
         ClearContext();
         Release();
         if(turns!=null){turns.Dispose();turns=null;}
-        plan=new PollPlan();chatCount=0;sideChat=panelKnown=false;
+        plan=new PollPlan();chatCount=0;rightPanelOpen=panelKnown=false;
     }
     Native.Box bounds;
     double scale;
@@ -429,7 +429,7 @@ sealed class Card:Window {
             if(!checking && now>=nextCheck)CheckInterface(h,b.R-b.L,b.B-b.T,dpi);
             return;
         }
-        if(hide || !panelKnown || sideChat || (badge.Data==null && failures==0))return;
+        if(hide || !panelKnown || rightPanelOpen || (badge.Data==null && failures==0))return;
         if(IsVisible && !fadingOut)ClientWindow.Stack(self,host);
         if(!scanning && DateTime.UtcNow>=scan)CheckSpace();
     }
@@ -455,7 +455,7 @@ sealed class Card:Window {
         }
     }
     async void CheckSpace(){
-        if(sideChat || !panelKnown || placementRoute==null)return;
+        if(rightPanelOpen || !panelKnown || placementRoute==null)return;
         scanning=true;
         int requested=Percent,startRevision=revision;
         try{
@@ -489,18 +489,18 @@ sealed class Card:Window {
             var next=choices[found.Item1];next.Inflate(-pad,-pad);
             bool move=!IsVisible || fadingOut || next!=pos;
             if(move){
-                // Chromium may paint the panel before it commits the selected tab.
+                // Chromium may paint the panel before it commits the panel state.
                 // Keep the old geometry until the panel has been checked again.
                 if(IsVisible && !fadingOut && requested==lastPlacedPercent && ClientWindow.RecentInput())
                     await Task.Delay(140);
-                if(startRevision!=revision || sideChat || suppressed || drag || host!=h || requested!=Percent)return;
+                if(startRevision!=revision || rightPanelOpen || suppressed || drag || host!=h || requested!=Percent)return;
                 var reader=placementRoute;
-                bool? panel=await Task.Run(()=>reader.SideChat(reader.CurrentId()));
-                if(startRevision!=revision || sideChat || suppressed || drag || host!=h || requested!=Percent)return;
+                bool? panel=await Task.Run(()=>reader.RightPanelOpen(reader.CurrentId()));
+                if(startRevision!=revision || rightPanelOpen || suppressed || drag || host!=h || requested!=Percent)return;
                 if(panel==null){stable=0;return;}
                 if(panel==true){
                     contextEpoch++;
-                    SetSideChat(true);
+                    SetRightPanel(true);
                     return;
                 }
             }

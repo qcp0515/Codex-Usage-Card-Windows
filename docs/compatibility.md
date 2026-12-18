@@ -62,12 +62,18 @@ The card locates the current main process log under the app package’s `LocalCa
 
 For direct profile navigation, Windows UI Automation checks for both Edit profile and Share profile in the client header. Opening the avatar menu alone keeps the current reading. On recognized settings and profile pages the context ring is gray and shows a dash. Button names in Simplified Chinese and English are supported. Other languages, separate dialogs or layout changes may prevent detection.
 
-## 侧聊与共享额度 / Side chats and shared quota
+## 右侧面板与共享额度 / Right panel and shared quota
 
-在 OpenAI.Codex 26.1215.2850.0 上，卡片通过当前本地对话的 `thread-tab-routes-v1` 记录核对右侧面板是否展开、活动标签和类型。侧聊和新建标签页会触发隐藏。关闭上下文圆环不影响这项判断。卡片不会把上下文切换到侧聊。
+在 OpenAI.Codex 26.1215.2850.0 上，卡片通过当前本地对话的 `thread-tab-routes-v1` 记录核对右侧面板的展开状态（`topology.right.open`）。面板展开时隐藏卡片，收起后即使留有标签记录也会恢复。关闭上下文圆环不影响这项判断。卡片不会把上下文切换到侧聊。
 
 Chat 高级推理的检测依赖本地客户端日志中的 `local-chatgpt` 会话准备和结束事件。每个会话独立计数，结束事件缺失时这条记录最多保留两小时。日志延迟、截断、格式改变或其他设备上的活动都可能导致识别不全。刷新间隔取决于本机识别到的任务，额度读数来自 CLI。
 
-On OpenAI.Codex 26.1215.2850.0, the card checks the current local thread’s `thread-tab-routes-v1` record for the panel state and active tab type. A side chat or a new tab page hides the card even with the context ring disabled. Context stays tied to the main conversation.
+On OpenAI.Codex 26.1215.2850.0, the card checks the current local thread’s `thread-tab-routes-v1` record for `topology.right.open`. The card hides whenever the panel is open, even with the context ring disabled. Saved tabs in a closed panel do not hide the card. Context stays tied to the main conversation.
 
 The card tracks Thinking sessions independently using local `local-chatgpt` start and end events. An unmatched start expires after two hours. Delayed or truncated logs, format changes and activity on other devices can lead to missed tasks. Local activity determines the polling interval. The CLI supplies the actual quota readings.
+
+## 套餐和周期 / Plans and periods
+
+套餐名称取自额度响应中的 `planType`。卡片将 30 天的窗口标为“月额度”，Free 和 Go 还支持 28、29、31 个整天的窗口。其他周期按接口返回的时长显示。重置时间使用 `resetsAt`，不假定每月 1 日重置。Plus 已在本机验证，Free 和 Go 使用模拟数据测试。
+
+The card reads `planType` from the quota response. A 30-day window displays as 月额度. On Free and Go this also covers 28, 29 and 31 whole days. Other periods follow the reported duration. The countdown uses `resetsAt` without assuming a reset on the first of the month. Plus was checked locally. Free and Go were tested with simulated data.

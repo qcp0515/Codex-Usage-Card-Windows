@@ -10,26 +10,32 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
-**v1.2.0**
+**v1.2.1**
 
-- The card hides in place when you open a side chat and looks for free space again when you close it. This works in both restored and maximized windows.
-- Codex, side chats and ChatGPT Thinking share one quota check about every 10 seconds while any detected task is running, even in the background.
-- The card checks again about 5 and 15 seconds after the last task finishes or stops. A new task cancels pending follow-ups.
-
-**v1.1.4** In Settings and Profile, quota rings stay visible and the context ring turns gray with a dash. This also works when you open Profile from the avatar menu. Returning to a chat restores context usage and warning dots.
-
-**v1.1.2** The context ring now updates as soon as the client writes the first complete usage record for a new local chat. You no longer need to switch away and back.
-
-**v1.1.1** searches farther above and below the right-center position to keep all rings visible around controls such as image navigation arrows. It can shift by up to a quarter of the window height and leaves the bottom 15% clear when moving down. Context warnings now adapt to the reported window size.
+- Hover over the card to see your plan beside the remaining quota heading.
+- Monthly windows on Free and Go display as 月额度 on the ring and in the hover panel. Reset times and countdowns still follow the account data.
+- The card hides in place whenever the right panel opens, including side chats, files, web pages, subagents and blank tabs. It looks for free space again when the panel closes.
 
 ## Reading the rings and hover panel
 
-- **Quota rings show the percentage left** for the periods your account reports, such as five hours and one week. Their colors shift toward red as the balance falls.
+- **Quota rings show the percentage left** for the periods your account reports, such as five hours, a week or a month. Their colors shift toward red as the balance falls.
 - **The context ring shows the percentage used** in the current local conversation. It sits below the divider and shifts toward red as usage rises. The card follows the page the client records as selected. A background task writing to another log does not switch the reading.
+
+The heading shows the plan reported by the quota request, for example **剩余额度 · Plus**. The card recognizes Free, Go, Plus, Pro, Team, Business, Enterprise and Edu. Missing or unrecognized plans leave the name blank. No extra request is needed.
+
+| Example plan | Example quota rings |
+| --- | --- |
+| Free, Go | Monthly (月额度) |
+| Plus | Five-hour and weekly |
+| Pro | Weekly |
+
+The account response determines the number of rings and the exact reset times. Check the countdown for the next monthly reset.
 
 Hover to see local reset times, countdowns, tokens used and the size of the context window. The upper right shows task activity and the quota refresh interval. The footer shows the last successful quota check. If a query fails, the panel explains the problem and flags stale readings. Move the pointer between the card and panel to keep it open. It closes when you leave both.
 
-![Light and dark hover panels with reset times, context usage and three warning levels](docs/images/hover.png)
+![Plus with five-hour and weekly rings in light mode and Free with a monthly ring in dark mode](docs/images/hover.png)
+
+New conversations show context usage as soon as the first complete usage record is available. In Settings and Profile the context ring turns gray and shows a dash until you return to the conversation.
 
 The warning dots were inspired by [Context-watching-ball](https://github.com/erdan745-ctrl/Context-watching-ball). This card sets its own advisory levels based on the context window reported by the client. Between 258,400 and 475,000 tokens, the percentages vary linearly and are rounded to one decimal place.
 
@@ -43,7 +49,7 @@ The dots are advisory. The card never compacts a conversation or starts a new on
 
 ## Quota only
 
-Right-click the card or tray icon and uncheck **显示上下文** (Show context). If your account reports only a weekly limit, this leaves a single weekly ring. Check the option again to restore the context ring.
+Right-click the card or tray icon and uncheck **显示上下文** (Show context). If your account reports one quota window, this leaves a single ring. The example below shows a weekly limit. Check the option again to restore the context ring.
 
 ![Weekly ring in light and dark themes with Show context turned off](docs/images/single-ring.png)
 
@@ -82,7 +88,9 @@ Right-click the card or its tray icon. Drag the card to position it manually. Cl
 
 ![Weekly quota ring colors at different remaining percentages](docs/images/colors.png)
 
-Opening a side chat or the new tab page in the right panel hides the card while monitoring and quota checks continue. Closing the panel or selecting another type of tab restores normal placement.
+In center-right mode the card can move up or down by up to a quarter of the window height to avoid controls such as image navigation arrows. It leaves the bottom 15% clear when moving down.
+
+Opening the right panel in a local conversation hides the card while monitoring and quota checks continue. Switching tabs keeps it hidden until you close the panel.
 
 When space is tight, the card can show only the quota rings and keep context in the hover panel. If even the quota rings do not fit, the card hides. It also hides when the client is minimized or another foreground window is maximized or full-screen on the same monitor. Smaller foreground windows can cover the card.
 
@@ -120,7 +128,7 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 - Idle checks run about every 60 seconds and pause while minimized. If monitoring fails, the usual fallback is 30 seconds. Slow requests and retries can extend these intervals.
 - Quota requests use the bundled CLI’s `app-server --stdio` and `account/rateLimits/read`. This needs network access and uses the CLI’s login environment. You do not need to paste an API key. If you use multiple accounts, check which one the CLI uses.
 - The app reads bytes from recent local JSONL session files under `CODEX_HOME\sessions` or `.codex\sessions` in your profile. It checks line prefixes for task events and turn IDs. The files can contain conversations. The card does not copy or upload the logs.
-- With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops token reads. The card still checks the selected page and active right panel tab to decide when to hide.
+- With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops token reads. The card still checks the selected page and visibility of the right panel to decide when to hide.
 - The card reads navigation and Thinking activity events from the desktop client log. With context enabled, it also uses Windows UI Automation to identify the profile header buttons. It does not save or upload these logs or UI details.
 - The app examines window pixels in memory to find space. It does not save screenshots. While the menu is open, a temporary mouse hook detects outside clicks without logging them. Layout preferences go to `layout.json` beside the EXE. The optional startup scripts inspect local packages, events and tasks. See [compatibility notes](docs/compatibility.md).
 

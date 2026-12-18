@@ -46,15 +46,21 @@ static class ContextRouteTests {
                 Exec(settings,"INSERT INTO settings VALUES('a','thread-tab-routes-v1:"+a+"','"+tabs+"')");
             };
             panel(true,"1","local-side-chat");
-            if(reader.SideChat(reader.CurrentId())!=true || reader.SideChat(b)!=false)throw new Exception("side");
+            if(reader.RightPanelOpen(reader.CurrentId())!=true || reader.RightPanelOpen(b)!=false)throw new Exception("side");
             panel(true,"2","local-side-chat");
-            if(reader.SideChat(a)!=false)throw new Exception("browser");
+            if(reader.RightPanelOpen(a)!=true)throw new Exception("browser");
+            foreach(string kind in new[]{"file","subagents","future-tab"}){
+                panel(true,"1",kind);
+                if(reader.RightPanelOpen(a)!=true)throw new Exception(kind);
+            }
+            panel(true,"","unknown");
+            if(reader.RightPanelOpen(a)!=true)throw new Exception("no active tab");
             panel(false,"1","local-side-chat");
-            if(reader.SideChat(a)!=false)throw new Exception("closed");
+            if(reader.RightPanelOpen(a)!=false)throw new Exception("closed");
             panel(true,"1","workspace-new-tab");
-            if(reader.SideChat(a)!=true)throw new Exception("empty");
+            if(reader.RightPanelOpen(a)!=true)throw new Exception("empty");
             Exec(settings,"DELETE FROM settings WHERE key LIKE 'thread-tab-routes-v1:%'");
-            Console.WriteLine("PASS side chat, other tab, closed panel and blank tab");
+            Console.WriteLine("PASS side chat, browser, file, subagents, unknown, closed and blank panels");
             // Stay on the new chat from creation through the first usage event.
             Action<string> direct=route=>Exec(settings,"UPDATE settings SET value='\""+route+"\"'");
             direct("/local/client-new-thread:"+b);

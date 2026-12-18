@@ -41,6 +41,18 @@ class GuideTest {
      if(Math.Abs(Badge.Threshold(i,window)*100-(new[]{25,40,60}[i]-offset))>.001)throw new Exception("threshold");
     }
    }
+   foreach(string plan in new[]{"Free","Go"}){
+    foreach(int days in new[]{28,29,30,31}){
+     var q=new Quota.Window{Plan=plan,Minutes=days*1440,Reset=2000000000};
+     if(Badge.Label(q)!="月额度" || q.Reset!=2000000000 || q.Minutes!=days*1440)throw new Exception("monthly");
+    }
+   }
+   if(Badge.Label(new Quota.Window{Plan="Go",Minutes=10080})!="周额度" ||
+      Badge.Label(new Quota.Window{Plan="Plus",Minutes=300})!="5h额度" ||
+      Badge.Label(new Quota.Window{Plan="Pro",Minutes=10080})!="周额度" ||
+      Badge.Label(new Quota.Window{Minutes=43200})!="月额度" ||
+      Badge.Label(new Quota.Window{Minutes=40320})!="28天额度")throw new Exception("period");
+   Console.WriteLine("PASS monthly plans and server period fallback");
    var now=DateTime.Now;
    var target=new Border();
    var data=new[]{new Quota.Window{Minutes=300,Remaining=30},new Quota.Window{Minutes=10080,Remaining=51}};

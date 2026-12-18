@@ -93,9 +93,13 @@ sealed class DetailPopup : CardPopup {
         body.Children.Clear();
         Array.Clear(countdowns,0,countdowns.Length);
         bool dual=shown!=null && shown.Length==2;
-        body.Width=dual || showContext?278:176;
+        string plan=shown!=null && shown.Length>0?shown[0].Plan:null;
+        body.Width=dual || showContext?278:plan==null?176:224;
         var head=new Grid();
-        head.Children.Add(Text("剩余额度",ink,13,true));
+        var title=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left};
+        title.Children.Add(Text("剩余额度",ink,13,true));
+        if(plan!=null)title.Children.Add(Text("  ·  "+plan,muted,12,true));
+        head.Children.Add(title);
         if(shown!=null){
             var status=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
             var color=state>0?accent:muted;
@@ -118,7 +122,7 @@ sealed class DetailPopup : CardPopup {
         for(int i=0;i<shown.Length;i++){
             var q=shown[i];
             var col=new StackPanel();
-            col.Children.Add(Text(Badge.Label(q.Minutes),muted,12));
+            col.Children.Add(Text(Badge.Label(q),muted,12));
             var amount=Text(q.Remaining+"%",stale?muted:AmountColor(q.Remaining),27,true);
             amount.FontFamily=new FontFamily("Segoe UI");
             amount.Margin=new Thickness(0,0,0,4);

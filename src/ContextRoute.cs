@@ -17,27 +17,28 @@ internal sealed class ContextRoute {
         settings=Encoding.UTF8.GetBytes(Path.Combine(home,".codex-global-state.sqlite")+"\0");
         threads=Encoding.UTF8.GetBytes(Path.Combine(home,"state_5.sqlite")+"\0");
     }
-    sealed class Panel {public bool open {get;set;} public string activeTabId {get;set;}}
+    sealed class Panel {public bool open {get;set;}}
     sealed class Layout {public Panel right {get;set;}}
-    sealed class Tab {public string kind {get;set;} public string tabId {get;set;}}
-    sealed class Tabs {public Layout topology {get;set;} public Tab[] routes {get;set;}}
+    sealed class Tabs {public Layout topology {get;set;}}
+    bool? supportsJson;
 
-    internal bool? SideChat(string id){
+    internal bool? RightPanelOpen(string id){
         Guid key;
         if(!Guid.TryParseExact(id,"D",out key))return false;
         try{
-            string raw=Single(settings,"SELECT CASE count(*) WHEN 0 THEN '{}' WHEN 1 THEN value END FROM settings WHERE key='thread-tab-routes-v1:"+key+"'");
+            string where=" FROM settings WHERE key='thread-tab-routes-v1:"+key+"'";
+            // Read only the visibility flag, even when tab metadata is large.
+            if(!supportsJson.HasValue)supportsJson=Single(settings,"SELECT json_valid('{}')")=="1";
+            if(supportsJson.Value){
+                string flag=Single(settings,"SELECT CASE count(*) WHEN 0 THEN 0 WHEN 1 THEN coalesce(json_extract(value,'$.topology.right.open'),0) END"+where);
+                if(flag==null)return null;
+                return flag=="1";
+            }
+            // Older Windows SQLite builds may lack JSON functions.
+            string raw=Single(settings,"SELECT CASE count(*) WHEN 0 THEN '{}' WHEN 1 THEN value END"+where);
             if(raw==null)return null;
-            if(raw.IndexOf("local-side-chat",StringComparison.Ordinal)<0 &&
-               raw.IndexOf("workspace-new-tab",StringComparison.Ordinal)<0)return false;
             var data=json.Deserialize<Tabs>(raw);
-            if(data==null || data.topology==null || data.routes==null)return false;
-            var panel=data.topology.right;
-            if(panel==null || !panel.open || string.IsNullOrEmpty(panel.activeTabId))return false;
-            foreach(var tab in data.routes)
-                if(tab!=null && tab.tabId==panel.activeTabId)
-                    return tab.kind=="local-side-chat" || tab.kind=="workspace-new-tab";
-            return false;
+            return data!=null && data.topology!=null && data.topology.right!=null && data.topology.right.open;
         }catch(Exception){return null;}
     }
     internal string CurrentId(){

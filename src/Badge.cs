@@ -68,7 +68,11 @@ sealed class Badge : FrameworkElement {
         var c=Mix(colors[i-1],colors[i],(remaining-stops[i-1])/(stops[i]-stops[i-1]));
         return dark?Mix(c,Colors.White,.10):c;
     }
-    public static string Label(int m){
+    public static string Label(Quota.Window window){
+        int m=window.Minutes;
+        // Keep the server's actual period and reset time. Only shorten the display label.
+        bool monthlyPlan=window.Plan=="Free" || window.Plan=="Go";
+        if(m==30*1440 || (monthlyPlan && m%1440==0 && m>=28*1440 && m<=31*1440))return "月额度";
         if(m==10080)return "周额度";
         return (m%1440==0?m/1440+"天":m%60==0?m/60+"h":m+"分")+"额度";
     }
@@ -120,7 +124,7 @@ sealed class Badge : FrameworkElement {
             }
             if(context && !muted)Markers(dc,center,r);
             Text(dc,value<0?"—":value+"%",x,y+16,11.5,new SolidColorBrush(ink),true);
-            Text(dc,context?"上下文":Label(Data[i].Minutes),x,y+31,8.5,Brush(dark?"B6BBB7":"65737C"),false);
+            Text(dc,context?"上下文":Label(Data[i]),x,y+31,8.5,Brush(dark?"B6BBB7":"65737C"),false);
         }
     }
 }

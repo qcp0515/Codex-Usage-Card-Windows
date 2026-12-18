@@ -13,6 +13,7 @@ internal static class Quota
     {
         public int Minutes, Remaining;
         public long Reset;
+        public string Plan;
     }
 
     public static async Task<Window[]> ReadAsync(string exe)
@@ -225,10 +226,27 @@ internal static class Quota
         }
     }
 
+    private static string PlanName(object value)
+    {
+        switch (Convert.ToString(value).Trim().ToLowerInvariant())
+        {
+            case "free": return "Free";
+            case "go": return "Go";
+            case "plus": return "Plus";
+            case "pro": return "Pro";
+            case "team": return "Team";
+            case "business": return "Business";
+            case "enterprise": return "Enterprise";
+            case "edu": return "Edu";
+            default: return null;
+        }
+    }
+
     private static Window[] Parse(object result)
     {
         // Never combine percentages from different metered buckets.
         var bucket = Field(Field(result, "rateLimitsByLimitId"), "codex") ?? Field(result, "rateLimits");
+        var plan = PlanName(Field(bucket, "planType") ?? Field(Field(result, "rateLimits"), "planType"));
         var windows = new List<Window>(2);
         foreach (string key in new[] { "primary", "secondary" })
         {
@@ -240,7 +258,7 @@ internal static class Quota
                 used < 0 || used > 100) continue;
             if (!long.TryParse(Convert.ToString(Field(item, "resetsAt")), out reset) ||
                 reset < 0 || reset > 253402300799L) reset = 0;
-            windows.Add(new Window { Minutes = minutes, Remaining = 100 - used, Reset = reset });
+            windows.Add(new Window { Minutes = minutes, Remaining = 100 - used, Reset = reset, Plan = plan });
         }
         if (windows.Count == 0) throw new InvalidDataException("No quota windows available.");
         windows.Sort((a, b) => a.Minutes.CompareTo(b.Minutes));

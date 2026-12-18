@@ -46,6 +46,14 @@ class QuotaWindows
         w = Read(new { rateLimits = new { primary = shortLimit, secondary = bad } });
         Check(w.Length == 1 && w[0].Minutes == 300, "ignore invalid secondary");
 
+        foreach (string plan in new[]{"free","go","plus","pro","business","enterprise","edu","unknown"}) {
+            var period=new { windowDurationMins=43200, usedPercent=15, resetsAt=2000000000 };
+            w=Read(new { rateLimits=new { planType=plan, primary=period } });
+            Check(w[0].Minutes==43200 && w[0].Reset==period.resetsAt &&
+                  (plan=="unknown"?w[0].Plan==null:w[0].Plan.ToLowerInvariant()==plan), "plan and independent period "+plan);
+        }
+        w=Read(new { rateLimits=dual, rateLimitsByLimitId=new { codex=new { primary=week } } });
+        Check(w[0].Plan=="Pro" && w.Length==1,"plan fallback without mixing windows");
         try { Read(new { rateLimits = new { primary = bad, secondary = (object)null } }); }
         catch (InvalidDataException) { Console.WriteLine("PASS no valid windows"); return; }
         throw new Exception("FAIL no valid windows");
