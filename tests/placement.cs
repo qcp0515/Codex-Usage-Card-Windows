@@ -21,6 +21,15 @@ class PlacementTest {
     if(down<836||down+403>1360)throw new Exception("below");
     g.Clear(Color.White);
     if(Find(bmp)!=598)throw new Exception("restore");
+    g.Clear(Color.Black);
+    if(Find(bmp)!=-1)throw new Exception("black capture");
+    g.Clear(Color.FromArgb(4,4,4));
+    if(Find(bmp)!=598)throw new Exception("dark viewer margin");
+    g.FillRectangle(Brushes.White,2470,770,60,60);
+    int shifted=Find(bmp);
+    if(shifted<128 || shifted+409>770)throw new Exception("viewer arrow");
+    g.FillRectangle(Brushes.White,2470,130,60,1400);
+    if(Find(bmp)!=-1)throw new Exception("viewer content");
    }
   }
   if(args.Length>0)using(var img=new Bitmap(args[0])){

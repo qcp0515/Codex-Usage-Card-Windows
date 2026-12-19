@@ -108,11 +108,16 @@ static class Native {
         finally {bmp.UnlockBits(data);}
     }
     static unsafe D.Color? Blank(byte* first,int stride,int width,int height){
-        if(Math.Abs(first[0]-first[2])>36 || Math.Abs(first[1]-first[2])>36 || first[2]<5) return null;
+        // The image viewer's dimmed margin can be #040404. Keep rejecting
+        // black capture failures and require an almost flat neutral margin here.
+        bool dim=first[2]<5;
+        if(dim && (first[2]!=4 || first[0]!=4 || first[1]!=4))return null;
+        if(Math.Abs(first[0]-first[2])>36 || Math.Abs(first[1]-first[2])>36) return null;
+        int tolerance=dim?1:5;
         for(int y=0;y<height;y++){
             byte* p=first+y*stride;
             for(int x=0;x<width;x++,p+=4)
-                if(Math.Abs(p[0]-first[0])>5 || Math.Abs(p[1]-first[1])>5 || Math.Abs(p[2]-first[2])>5) return null;
+                if(Math.Abs(p[0]-first[0])>tolerance || Math.Abs(p[1]-first[1])>tolerance || Math.Abs(p[2]-first[2])>tolerance) return null;
         }
         return D.Color.FromArgb(first[2],first[1],first[0]);
     }

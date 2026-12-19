@@ -12,15 +12,20 @@ internal sealed class ProfilePage {
     }
     static readonly Condition edit=Button("编辑个人资料","Edit profile");
     static readonly Condition share=Button("分享个人资料","Share profile");
-    static readonly Condition action=new OrCondition(edit,Button("分享","Share"));
+    // Transient file previews can leave topology.right.open false throughout.
+    // Only trust the desktop shell's own tabs toggle, never a tab title or document text.
+    static readonly Condition hideTabs=Button("隐藏标签页","Hide tabs");
+    static readonly Condition toggle=new OrCondition(hideTabs,Button("显示标签页","Show tabs"));
+    static readonly Condition action=new OrCondition(toggle,edit,Button("分享","Share"));
     AutomationElement header;
     DateTime next;
     IntPtr previous;
     bool visible;
+    internal bool PanelOpen {get;private set;}
     internal bool Check(IntPtr window,bool active){
         var now=DateTime.UtcNow;
         if(previous==window && !active && now<next)return visible;
-        if(previous!=window)header=null;
+        if(previous!=window){header=null;visible=false;PanelOpen=false;}
         previous=window;
         next=now.AddSeconds(1);
         try{
@@ -37,7 +42,9 @@ internal sealed class ProfilePage {
                     break;
                 }
             }
-            var button=header==null?null:header.FindFirst(TreeScope.Descendants,edit);
+            var tabs=header==null?null:header.FindFirst(TreeScope.Descendants,hideTabs);
+            PanelOpen=tabs!=null && !tabs.Current.IsOffscreen;
+            var button=header==null || PanelOpen?null:header.FindFirst(TreeScope.Descendants,edit);
             visible=button!=null && !button.Current.IsOffscreen &&
                 header.FindFirst(TreeScope.Descendants,share)!=null;
         }catch(Exception){header=null;next=DateTime.MinValue;}

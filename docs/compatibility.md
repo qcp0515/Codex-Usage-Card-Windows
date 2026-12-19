@@ -66,9 +66,13 @@ For direct profile navigation, Windows UI Automation checks for both Edit profil
 
 在 OpenAI.Codex 26.1215.2850.0 上，卡片通过当前本地对话的 `thread-tab-routes-v1` 记录核对右侧面板的展开状态（`topology.right.open`）。面板展开时隐藏卡片，收起后即使留有标签记录也会恢复。关闭上下文圆环不影响这项判断。卡片不会把上下文切换到侧聊。
 
+部分临时文件预览展开时，客户端的记录仍显示面板已关闭。卡片还会通过 Windows UI 自动化检查客户端标题栏的“隐藏标签页”按钮，并在移动或缩短卡片前复查。已在简体中文界面验证。代码也匹配英文 Hide tabs，其他语言或标题栏布局变更可能影响识别。
+
 Chat 高级推理的检测依赖本地客户端日志中的 `local-chatgpt` 会话准备和结束事件。每个会话独立计数，结束事件缺失时这条记录最多保留两小时。日志延迟、截断、格式改变或其他设备上的活动都可能导致识别不全。刷新间隔取决于本机识别到的任务，额度读数来自 CLI。
 
 On OpenAI.Codex 26.1215.2850.0, the card checks the current local thread’s `thread-tab-routes-v1` record for `topology.right.open`. The card hides whenever the panel is open, even with the context ring disabled. Saved tabs in a closed panel do not hide the card. Context stays tied to the main conversation.
+
+Some temporary file previews leave the saved panel flag off. The card also checks the client header for the Hide tabs button through Windows UI Automation and checks again before moving or shortening the card. This was tested in Simplified Chinese. The code also matches the English label. Other languages or changes to the header may affect detection.
 
 The card tracks Thinking sessions independently using local `local-chatgpt` start and end events. An unmatched start expires after two hours. Delayed or truncated logs, format changes and activity on other devices can lead to missed tasks. Local activity determines the polling interval. The CLI supplies the actual quota readings.
 

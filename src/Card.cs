@@ -78,7 +78,8 @@ sealed class Card:Window {
         Reset();
     }
     readonly SettingsPage settingsPage=new SettingsPage();
-    readonly ProfilePage profilePage=new ProfilePage();
+    // Separate caches: periodic reading and pre-placement validation may overlap.
+    readonly ProfilePage profilePage=new ProfilePage(),placementHeader=new ProfilePage();
     bool readingContext,rightPanelOpen,panelKnown;
     int chatCount;
     int contextEpoch;
@@ -108,7 +109,10 @@ sealed class Card:Window {
                     if(!visible)return null;
                     string id=settings?null:route.CurrentId();
                     side=!settings && (route.RightPanelOpen(id) ?? side);
-                    if(side || !show || settings || profilePage.Check(window,ClientWindow.RecentInput()))return null;
+                    if(side || settings)return null;
+                    bool profile=profilePage.Check(window,ClientWindow.RecentInput());
+                    side=profilePage.PanelOpen;
+                    if(side || !show || profile)return null;
                     string path=route.PathFor(id);
                     if(path==null)return null;
                     var reading=contextReader.Read(path);
@@ -495,7 +499,12 @@ sealed class Card:Window {
                     await Task.Delay(140);
                 if(startRevision!=revision || rightPanelOpen || suppressed || drag || host!=h || requested!=Percent)return;
                 var reader=placementRoute;
-                bool? panel=await Task.Run(()=>reader.RightPanelOpen(reader.CurrentId()));
+                bool? panel=await Task.Run(()=>{
+                    bool? saved=reader.RightPanelOpen(reader.CurrentId());
+                    if(saved==true)return saved;
+                    placementHeader.Check(h,true);
+                    return placementHeader.PanelOpen ? true : saved;
+                });
                 if(startRevision!=revision || rightPanelOpen || suppressed || drag || host!=h || requested!=Percent)return;
                 if(panel==null){stable=0;return;}
                 if(panel==true){

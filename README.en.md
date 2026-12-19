@@ -10,11 +10,10 @@ See **how much quota remains, when it resets and how much context the current co
 
 This unofficial C# and WPF utility runs as a separate overlay. It does not modify the desktop client or open a debugging port.
 
-**v1.2.1**
+**v1.2.2**
 
-- Hover over the card to see your plan beside the remaining quota heading.
-- Monthly windows on Free and Go display as 月额度 on the ring and in the hover panel. Reset times and countdowns still follow the account data.
-- The card hides in place whenever the right panel opens, including side chats, files, web pages, subagents and blank tabs. It looks for free space again when the panel closes.
+- Fixed an issue where the card could move over a file preview or reappear as you scrolled. It now stays hidden until you close the right panel.
+- Fixed an issue where the card could lose its context ring or disappear over a dark image viewer margin. The card keeps the context ring when space allows and avoids navigation arrows.
 
 ## Reading the rings and hover panel
 
@@ -129,7 +128,7 @@ Disabling startup leaves the running app and its settings alone. To uninstall, e
 - Quota requests use the bundled CLI’s `app-server --stdio` and `account/rateLimits/read`. This needs network access and uses the CLI’s login environment. You do not need to paste an API key. If you use multiple accounts, check which one the CLI uses.
 - The app reads bytes from recent local JSONL session files under `CODEX_HOME\sessions` or `.codex\sessions` in your profile. It checks line prefixes for task events and turn IDs. The files can contain conversations. The card does not copy or upload the logs.
 - With Show context enabled and the client visible, the card checks the selected page roughly every half second. It uses Windows SQLite in read-only mode to locate the session, then reads token counts incrementally from its log. This adds no network requests. Turning off Show context stops token reads. The card still checks the selected page and visibility of the right panel to decide when to hide.
-- The card reads navigation and Thinking activity events from the desktop client log. With context enabled, it also uses Windows UI Automation to identify the profile header buttons. It does not save or upload these logs or UI details.
+- The card reads navigation and Thinking activity events from the desktop client log. It uses Windows UI Automation to read header buttons for profile detection and file previews that the client does not record. Panel detection stays active when the context ring is off. It does not save or upload these logs or UI details.
 - The app examines window pixels in memory to find space. It does not save screenshots. While the menu is open, a temporary mouse hook detects outside clicks without logging them. Layout preferences go to `layout.json` beside the EXE. The optional startup scripts inspect local packages, events and tasks. See [compatibility notes](docs/compatibility.md).
 
 ## Troubleshooting
